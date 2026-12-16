@@ -1,0 +1,126 @@
+# Test stand for esror: one Elasticsearch node + one Filebeat, namespace esror-test.
+# Security is off on purpose: the service is reachable only inside the cluster (no ingress).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: esror-test
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: es
+  namespace: esror-test
+spec:
+  selector: {app: es}
+  ports:
+    - {name: http, port: 9200, targetPort: 9200}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: es
+  namespace: esror-test
+spec:
+  serviceName: es
+  replicas: 1
+  selector:
+    matchLabels: {app: es}
+  template:
+    metadata:
+      labels: {app: es}
+    spec:
+      securityContext: {fsGroup: 1000}
+      containers:
+        - name: es
+          image: docker.elastic.co/elasticsearch/elasticsearch:9.5.8
+          env:
+            - {name: discovery.type, value: single-node}
+            - {name: xpack.security.enabled, value: "false"}
+            - {name: ES_JAVA_OPTS, value: "-Xms1g -Xmx1g"}
+          ports:
+            - {containerPort: 9200}
+          readinessProbe:
+            httpGet: {path: "/_cluster/health?wait_for_status=yellow&timeout=2s", port: 9200}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 500m, memory: 2Gi}
+            limits: {memory: 2Gi}
+          volumeMounts:
+            - {name: data, mountPath: /usr/share/elasticsearch/data}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 5Gi}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: filebeat
+  namespace: esror-test
+data:
+  filebeat.yml: |
+    filebeat.inputs:
+      - type: filestream
+        id: app
+        paths: [/logs/app.log]
+        parsers:
+          - ndjson: {target: "", add_error_key: true}
+        fields: {target: app}
+        fields_under_root: true
+      - type: filestream
+        id: wide
+        paths: [/logs/wide.log]
+        parsers:
+          - ndjson: {target: "", add_error_key: true}
+        fields: {target: wide}
+        fields_under_root: true
+    setup.ilm.enabled: false
+    setup.template.enabled: false
+    output.elasticsearch:
+      hosts: ["http://es:9200"]
+      index: "app-logs"
+      indices:
+        - index: "wide-logs"
+          when.equals: {target: wide}
+    logging.level: info
+    logging.to_files: true
+    logging.files:
+      path: /usr/share/filebeat/logs
+      name: filebeat
+      keepfiles: 3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: filebeat
+  namespace: esror-test
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: filebeat}
+  template:
+    metadata:
+      labels: {app: filebeat}
+    spec:
+      containers:
+        - name: filebeat
+          image: docker.elastic.co/beats/filebeat:9.5.8
+          args: ["-c", "/etc/filebeat.yml", "--strict.perms=false"]
+          resources:
+            requests: {cpu: 100m, memory: 200Mi}
+            limits: {memory: 500Mi}
+          volumeMounts:
+            - {name: cfg, mountPath: /etc/filebeat.yml, subPath: filebeat.yml}
+            - {name: logs, mountPath: /logs}
+            - {name: data, mountPath: /usr/share/filebeat/data}
+            - {name: filebeat-logs, mountPath: /usr/share/filebeat/logs}
+      volumes:
+        - name: cfg
+          configMap: {name: filebeat}
+        - name: logs
+          emptyDir: {}
+        - name: data
+          emptyDir: {}
+        - name: filebeat-logs
+          emptyDir: {}

@@ -1,0 +1,199 @@
+// Command esror reads the own logs of log shippers (Filebeat, Fluent Bit, Vector) and
+// reports what they do not say loudly: documents dropped because of mapping conflicts
+// or field limits, events lost while the disk is full, throttling, a lost connection. It exports counters for
+// Prometheus and sends a webhook message for each new kind of problem.
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/zystem/esror/internal/metrics"
+	"github.com/zystem/esror/internal/notify"
+	"github.com/zystem/esror/internal/shipperlog"
+	"github.com/zystem/esror/internal/tail"
+)
+
+// Set by -ldflags "-X main.version=... -X main.commit=...".
+var (
+	version = "dev"
+	commit  = "unknown"
+)
+
+type listFlag []string
+
+func (l *listFlag) String() string     { return strings.Join(*l, ",") }
+func (l *listFlag) Set(v string) error { *l = append(*l, v); return nil }
+
+func main() {
+	if len(os.Args) > 1 && os.Args[1] == "version" {
+		fmt.Printf("esror %s (%s)\n", version, commit)
+		return
+	}
+	var files listFlag
+	flag.Var(&files, "file", "log file or glob to follow, as [shipper:]path; shipper is filebeat (default), fluent-bit or vector. Repeat for more. \"-\" reads standard input")
+	fromStart := flag.Bool("from-start", false, "read files that exist at start from their beginning, not their end")
+	poll := flag.Duration("poll", time.Second, "how often files are checked")
+	listen := flag.String("metrics-listen", ":9201", "address for /metrics and /healthz; empty switches it off")
+	hookFile := flag.String("webhook-url-file", "", "file holding the webhook URL (or set ESROR_WEBHOOK_URL); the URL is a secret, so it is not a flag")
+	repeat := flag.Duration("repeat", time.Hour, "send a summary of repeated findings at most this often")
+	sample := flag.Bool("include-sample", false, "put the dropped event itself into the first message; it may hold secrets")
+	flag.Parse()
+
+	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	if len(files) == 0 {
+		log.Error("no -file given")
+		os.Exit(2)
+	}
+	hook, err := webhookURL(*hookFile)
+	if err != nil {
+		log.Error("webhook url", "err", err.Error())
+		os.Exit(2)
+	}
+
+	m := metrics.New()
+	m.Describe("esror_lines_total", "Log lines read.")
+	m.Describe("esror_findings_total", "Events found in the shippers' logs, by shipper, kind and cause.")
+	m.Describe("esror_shipper_dropped_summary_events_total", "Events the shipper itself counted as dropped. For Filebeat, if this grows faster than esror_findings_total{kind=\"dropped_event\"}, the event_data log is not being read. Vector counts whole requests, so it can be larger.")
+	m.Describe("esror_webhook_failures_total", "Webhook messages that could not be sent.")
+
+	var nt *notify.Notifier
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if hook != "" {
+		nt = notify.New(hook, &http.Client{Timeout: 10 * time.Second}, *repeat, *sample, log)
+		nt.OnSendFailure = func() { m.Inc("esror_webhook_failures_total") }
+		go func() {
+			t := time.NewTicker(time.Minute)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					nt.Flush(ctx)
+				}
+			}
+		}()
+	}
+
+	handle := func(p shipperlog.Parser, line []byte) {
+		m.Inc("esror_lines_total")
+		f, ok := p.Parse(line)
+		if !ok {
+			return
+		}
+		if f.Kind == shipperlog.KindDropSummary {
+			m.Add("esror_shipper_dropped_summary_events_total", uint64(f.Count), "shipper", f.Shipper)
+		} else {
+			m.Add("esror_findings_total", uint64(f.Count), "shipper", f.Shipper, "kind", string(f.Kind),
+				"cause", string(f.Cause), "error_type", f.ErrorType, "field", f.Field, "field_type", f.FieldType)
+			log.Warn("finding", "shipper", f.Shipper, "kind", f.Kind, "cause", f.Cause, "error_type", f.ErrorType,
+				"field", f.Field, "field_type", f.FieldType, "status", f.Status)
+		}
+		if nt != nil {
+			nt.Observe(ctx, f)
+		}
+	}
+
+	if *listen != "" {
+		mux := http.NewServeMux()
+		mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintln(w, "ok") })
+		mux.HandleFunc("/metrics", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/plain; version=0.0.4")
+			m.WriteText(w)
+		})
+		srv := &http.Server{Addr: *listen, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+		go func() {
+			if err := srv.ListenAndServe(); err != http.ErrServerClosed {
+				log.Error("metrics server", "err", err.Error())
+				os.Exit(1)
+			}
+		}()
+		go func() { <-ctx.Done(); _ = srv.Close() }()
+	}
+
+	log.Info("esror started", "version", version, "files", []string(files), "webhook", hook != "")
+	globs := map[string][]string{} // shipper -> patterns
+	var stdin []string             // shippers that read standard input
+	for _, spec := range files {
+		shipper, path := splitSpec(spec)
+		if shipper == shipperlog.Filebeat && !strings.HasPrefix(spec, shipperlog.Filebeat+":") && looksLikeShipper(spec) {
+			log.Error("bad -file: unknown shipper", "value", spec, "want", "filebeat, fluent-bit or vector")
+			os.Exit(2)
+		}
+		if _, err := shipperlog.New(shipper); err != nil {
+			log.Error("bad -file", "value", spec, "err", err.Error())
+			os.Exit(2)
+		}
+		if path == "-" {
+			stdin = append(stdin, shipper)
+		} else {
+			globs[shipper] = append(globs[shipper], path)
+		}
+	}
+	var wg sync.WaitGroup
+	for _, shipper := range stdin {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			p, _ := shipperlog.New(shipper)
+			if err := tail.Lines(os.Stdin, func(l []byte) { handle(p, l) }); err != nil {
+				log.Error("stdin", "err", err.Error())
+			}
+		}()
+	}
+	for shipper, patterns := range globs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			parsers := map[string]shipperlog.Parser{} // one per file: parsers keep state
+			tail.Follow(ctx, patterns, *fromStart, *poll, func(path string, l []byte) {
+				p := parsers[path]
+				if p == nil {
+					p, _ = shipperlog.New(shipper)
+					parsers[path] = p
+				}
+				handle(p, l)
+			})
+		}()
+	}
+	wg.Wait()
+}
+
+// splitSpec splits "[shipper:]path". Without a known shipper prefix the shipper is filebeat.
+func splitSpec(spec string) (shipper, path string) {
+	for _, s := range []string{shipperlog.Filebeat, shipperlog.FluentBit, shipperlog.Vector} {
+		if strings.HasPrefix(spec, s+":") {
+			return s, spec[len(s)+1:]
+		}
+	}
+	return shipperlog.Filebeat, spec
+}
+
+// looksLikeShipper reports a spec such as "logstash:/x" or "fluentbit:-": a word, a colon,
+// and no slash before the colon. It is a typo of a shipper name, not a path.
+func looksLikeShipper(spec string) bool {
+	i := strings.IndexByte(spec, ':')
+	return i > 0 && !strings.ContainsAny(spec[:i], "/.*?[")
+}
+
+func webhookURL(file string) (string, error) {
+	if file != "" {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			return "", err
+		}
+		return strings.TrimSpace(string(b)), nil
+	}
+	return os.Getenv("ESROR_WEBHOOK_URL"), nil
+}
