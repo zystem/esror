@@ -30,6 +30,40 @@ Causes: `mapping_conflict` (field and type), `field_limit`, `strict_mapping`, `w
 reports it as `unknown` and does not guess. Vector counts whole requests, so its summary can be larger than
 the number of refused events. Neither Fluent Bit nor Vector writes the refused document into its log.
 
+## Install in a cluster
+
+esror runs as a DaemonSet and reads the container logs of the shippers on each node (`/var/log/pods`). The
+chart is in `charts/esror`. It is not published to a registry yet, and neither is the image
+(`ghcr.io/zystem/esror`): until then build the image, push it where your cluster can pull it, and install
+from the checkout.
+
+```bash
+docker build -t REGISTRY/esror:0.1.0 --build-arg VERSION=0.1.0 --build-arg COMMIT=$(git rev-parse HEAD) .
+docker push REGISTRY/esror:0.1.0
+helm upgrade --install esror ./charts/esror -n logging \
+  --set image.repository=REGISTRY/esror \
+  --set 'sources[0].shipper=vector' --set 'sources[0].path=/var/log/pods/logging_vector-*/vector/*.log' \
+  --dry-run
+```
+
+Drop `--dry-run` to install. Without `sources` the chart refuses to render. What to look at afterwards:
+
+```bash
+kubectl -n logging logs ds/esror          # one JSON line per finding
+kubectl -n logging get ds esror           # one pod on every node
+```
+
+- The pods mount `/var/log/pods` with `hostPath` and run as root (the log files of other pods are readable by
+  root only), with a read-only root file system and no capabilities. The Pod Security levels `baseline` and
+  `restricted` forbid `hostPath`: the namespace needs `pod-security.kubernetes.io/enforce: privileged`. That is
+  a decision for the cluster owner; the chart does not set it.
+- The webhook URL is a secret: `webhook.url` makes a Secret, or name your own with `webhook.existingSecret`.
+- `metrics.serviceMonitor.enabled=true` adds a ServiceMonitor (needs the Prometheus Operator CRDs).
+- All values, with their defaults, are in `charts/esror/values.yaml`.
+
+Run on 2026-12-17: `helm lint`, `helm template`, and a server-side dry run of the manifests on a test cluster
+(accepted). Not run: the image pulled and started by the DaemonSet in a cluster, and reading real node files.
+
 ## Run
 
 Filebeat must write its logs to files, both in one directory (`logging.to_files: true`, no `-e`). Fluent Bit
@@ -40,9 +74,11 @@ log) or pipe it in.
 go build -trimpath -buildvcs=false -o esror ./cmd/esror
 ./esror -file '/usr/share/filebeat/logs/*' -metrics-listen :9201
 kubectl logs -f deploy/vector | ./esror -file vector:- -metrics-listen ''
+./esror -container-log -file 'vector:/var/log/pods/logging_vector-*/vector/*.log'
 ```
 
-`-file` is `[shipper:]path`; the shipper is `filebeat` (default), `fluent-bit` or `vector`, and `-` reads
+`-container-log` removes the prefix that the container runtime puts before every line (CRI format) and joins
+lines that it cut. `-file` is `[shipper:]path`; the shipper is `filebeat` (default), `fluent-bit` or `vector`, and `-` reads
 standard input. `ESROR_WEBHOOK_URL` or `-webhook-url-file` sets the webhook (the URL is a
 secret, so it is not a flag). A message is sent for the first finding of each kind and then one summary per
 `-repeat` (default 1 h). The dropped document is in the message only with `-include-sample`.
@@ -54,7 +90,7 @@ the event_data log.
 
 ## Not done yet
 
-Image and Helm chart, a reference page for every flag, Logstash and
+Publishing the image and the chart (release workflow with provenance), a reference page for every flag, Logstash and
 Fluentd and Elastic Agent logs, polling of the Elasticsearch API (disk watermarks, ILM).
 
 ## Tests

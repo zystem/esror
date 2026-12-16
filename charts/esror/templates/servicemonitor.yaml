@@ -1,0 +1,12 @@
+{{- if .Values.metrics.serviceMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "esror.name" . }}
+  labels: {{- include "esror.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels: {{- include "esror.selector" . | nindent 6 }}
+  endpoints:
+    - {port: metrics, path: /metrics, interval: {{ .Values.metrics.serviceMonitor.interval }}}
+{{- end }}

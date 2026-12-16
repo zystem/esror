@@ -1,0 +1,9 @@
+# Values for CI: helm lint and helm template need at least one source.
+sources:
+  - {shipper: vector, path: "/var/log/pods/logging_vector-*/vector/*.log"}
+  - {shipper: fluent-bit, path: "/var/log/pods/logging_fluent-bit-*/fluent-bit/*.log"}
+  - {shipper: filebeat, path: "/var/log/pods/logging_filebeat-*/filebeat/*.log"}
+webhook:
+  url: https://example.invalid/hook
+metrics:
+  serviceMonitor: {enabled: true}

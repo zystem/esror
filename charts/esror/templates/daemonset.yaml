@@ -1,0 +1,79 @@
+{{- if not .Values.sources }}{{ fail "values.sources is empty: name at least one log to read (see values.yaml)" }}{{- end }}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ include "esror.name" . }}
+  labels: {{- include "esror.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels: {{- include "esror.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "esror.labels" . | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "esror.name" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.podSecurityContext }}
+      securityContext: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: esror
+          image: {{ include "esror.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - -metrics-listen=:{{ .Values.metrics.port }}
+            - -repeat={{ .Values.repeat }}
+            {{- if .Values.containerLog }}
+            - -container-log
+            {{- end }}
+            {{- if .Values.fromStart }}
+            - -from-start
+            {{- end }}
+            {{- if .Values.includeSample }}
+            - -include-sample
+            {{- end }}
+            {{- range .Values.sources }}
+            - -file={{ required "each source needs a shipper" .shipper }}:{{ required "each source needs a path" .path }}
+            {{- end }}
+            {{- range .Values.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          {{- if include "esror.hasWebhook" . }}
+          env:
+            - name: ESROR_WEBHOOK_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "esror.secretName" . }}
+                  key: {{ .Values.webhook.existingSecretKey }}
+          {{- end }}
+          ports:
+            - {name: metrics, containerPort: {{ .Values.metrics.port }}}
+          livenessProbe:
+            httpGet: {path: /healthz, port: metrics}
+          readinessProbe:
+            httpGet: {path: /healthz, port: metrics}
+          securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - {name: logs, mountPath: {{ .Values.hostLogs.path }}, readOnly: true}
+      volumes:
+        - name: logs
+          hostPath: {path: {{ .Values.hostLogs.path }}, type: Directory}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}

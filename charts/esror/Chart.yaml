@@ -1,0 +1,8 @@
+apiVersion: v2
+name: esror
+description: Finds the events that log shippers (Filebeat, Fluent Bit, Vector) lose on their way to Elasticsearch.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/zystem/esror
+sources: [https://github.com/zystem/esror]

@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/zystem/esror/internal/cri"
 	"github.com/zystem/esror/internal/metrics"
 	"github.com/zystem/esror/internal/notify"
 	"github.com/zystem/esror/internal/shipperlog"
@@ -41,6 +42,7 @@ func main() {
 	}
 	var files listFlag
 	flag.Var(&files, "file", "log file or glob to follow, as [shipper:]path; shipper is filebeat (default), fluent-bit or vector. Repeat for more. \"-\" reads standard input")
+	containerLog := flag.Bool("container-log", false, "the files are container logs in the CRI format (/var/log/pods/...): remove the runtime prefix and join cut lines")
 	fromStart := flag.Bool("from-start", false, "read files that exist at start from their beginning, not their end")
 	poll := flag.Duration("poll", time.Second, "how often files are checked")
 	listen := flag.String("metrics-listen", ":9201", "address for /metrics and /healthz; empty switches it off")
@@ -156,14 +158,25 @@ func main() {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			parsers := map[string]shipperlog.Parser{} // one per file: parsers keep state
+			type source struct {
+				parser shipperlog.Parser
+				joiner cri.Joiner
+			}
+			sources := map[string]*source{} // one per file: parsers and joiners keep state
 			tail.Follow(ctx, patterns, *fromStart, *poll, func(path string, l []byte) {
-				p := parsers[path]
-				if p == nil {
-					p, _ = shipperlog.New(shipper)
-					parsers[path] = p
+				src := sources[path]
+				if src == nil {
+					src = &source{}
+					src.parser, _ = shipperlog.New(shipper)
+					sources[path] = src
 				}
-				handle(p, l)
+				if *containerLog {
+					var ok bool
+					if l, ok = src.joiner.Line(l); !ok {
+						return
+					}
+				}
+				handle(src.parser, l)
 			})
 		}()
 	}

@@ -1,0 +1,6 @@
+esror reads {{ len .Values.sources }} source(s) on every node and exports counters at :{{ .Values.metrics.port }}/metrics.
+{{ if include "esror.hasWebhook" . }}Webhook: on.{{ else }}Webhook: off (set webhook.url or webhook.existingSecret).{{ end }}
+
+The pods need a hostPath volume: the namespace must allow the Pod Security level "privileged".
+Look at what it found:
+  kubectl -n {{ .Release.Namespace }} logs ds/{{ include "esror.name" . }}
