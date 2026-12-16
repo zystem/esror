@@ -54,11 +54,27 @@ the event_data log.
 
 ## Not done yet
 
-Image and Helm chart, a reference page for every flag, a fuzz target for the parser, CI, Logstash and
+Image and Helm chart, a reference page for every flag, Logstash and
 Fluentd and Elastic Agent logs, polling of the Elasticsearch API (disk watermarks, ILM).
 
 ## Tests
 
 ```bash
 gotestsum --junitfile results/junit.xml -- -race ./...
+python3 -I tools/ci/fuzz.py --fuzztime 30s --junit results/fuzz-junit.xml
 ```
+
+## Fuzzing
+
+The parsers read text that esror does not control, so each has a fuzz target (`internal/shipperlog/fuzz_test.go`,
+`internal/tail/fuzz_test.go`): Filebeat, Fluent Bit (a single line and a sequence of lines), Vector, and the
+cutting of input into lines. The seeds are the real log lines in `testdata/`. Every input must give the same
+answer twice and a finding that holds the invariants in `checkFinding`; the line cutter must give the input
+back. A crash is kept in `testdata/fuzz/<Target>/` and `go test` replays it from then on.
+
+- Every pull request: `tools/ci/fuzz.py` runs each target for 30 s (`ci.yml`, job `fuzz`).
+- Weekly and on demand: the same for 50 min each (`fuzz.yml`), on GitHub only.
+- The JUnit file says how long each target really ran. The corpus that the fuzzer grew is not kept between runs yet.
+
+The targets check properties of the output, not that the parsed values are right: the values are checked by the
+tests on the real logs. A differential target (a second implementation) does not exist.
