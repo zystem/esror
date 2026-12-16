@@ -1,0 +1,85 @@
+# Fluent Bit and Vector beside the Filebeat of stand.yaml, writing to the same Elasticsearch.
+# Each pod has a "writer" container (the Filebeat image, only for its shell) that appends test lines to /logs.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: fluentbit, namespace: esror-test}
+data:
+  fluent-bit.yaml: |
+    service: {flush: 1, log_level: info}
+    parsers:
+      - {name: jsonl, format: json}
+    pipeline:
+      inputs:
+        - {name: tail, path: /logs/app.log, tag: app, parser: jsonl, read_from_head: true, db: /tmp/app.db}
+        - {name: tail, path: /logs/wide.log, tag: wide, parser: jsonl, read_from_head: true, db: /tmp/wide.db}
+      outputs:
+        - {name: es, match: app, host: es, port: 9200, index: fluentbit-app, suppress_type_name: "on"}
+        - {name: es, match: wide, host: es, port: 9200, index: fluentbit-wide, suppress_type_name: "on"}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: vector, namespace: esror-test}
+data:
+  vector.yaml: |
+    data_dir: /tmp
+    sources:
+      app:  {type: file, include: [/logs/app.log],  read_from: beginning}
+      wide: {type: file, include: [/logs/wide.log], read_from: beginning}
+    transforms:
+      app_json:  {type: remap, inputs: [app],  source: '. = parse_json!(string!(.message))'}
+      wide_json: {type: remap, inputs: [wide], source: '. = parse_json!(string!(.message))'}
+    sinks:
+      es_app:  {type: elasticsearch, inputs: [app_json],  endpoints: ["http://es:9200"], bulk: {index: vector-app}}
+      es_wide: {type: elasticsearch, inputs: [wide_json], endpoints: ["http://es:9200"], bulk: {index: vector-wide}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: fluentbit, namespace: esror-test}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: fluentbit}}
+  template:
+    metadata: {labels: {app: fluentbit}}
+    spec:
+      containers:
+        - name: fluentbit
+          image: ghcr.io/fluent/fluent-bit:5.2.2
+          args: ["-c", "/config/fluent-bit.yaml"]
+          volumeMounts:
+            - {name: cfg, mountPath: /config}
+            - {name: logs, mountPath: /logs}
+            - {name: tmp, mountPath: /tmp}
+        - name: writer
+          image: docker.elastic.co/beats/filebeat:9.5.8
+          command: ["sleep", "infinity"]
+          volumeMounts: [{name: logs, mountPath: /logs}]
+      volumes:
+        - {name: cfg, configMap: {name: fluentbit}}
+        - {name: logs, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: vector, namespace: esror-test}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: vector}}
+  template:
+    metadata: {labels: {app: vector}}
+    spec:
+      containers:
+        - name: vector
+          image: timberio/vector:0.64.0-alpine
+          args: ["--config", "/config/vector.yaml"]
+          volumeMounts:
+            - {name: cfg, mountPath: /config}
+            - {name: logs, mountPath: /logs}
+            - {name: tmp, mountPath: /tmp}
+        - name: writer
+          image: docker.elastic.co/beats/filebeat:9.5.8
+          command: ["sleep", "infinity"]
+          volumeMounts: [{name: logs, mountPath: /logs}]
+      volumes:
+        - {name: cfg, configMap: {name: vector}}
+        - {name: logs, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}

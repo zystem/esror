@@ -1,0 +1,64 @@
+# esror
+
+Reads the own logs of Filebeat, Fluent Bit and Vector and tells you what they do not: documents dropped
+because of a mapping conflict (`failed to parse field [x] of type [y]`) or a field limit, events lost while the
+Elasticsearch disk is full, throttling (429), a lost connection. It exports Prometheus counters and sends a
+webhook message for each new kind of problem.
+
+Status: early, 2026-12-16. Run only on the test stand (Filebeat 9.5.8, Fluent Bit 5.2.2, Vector 0.64.0,
+Elasticsearch 9.5.8, one node). Not run against other versions, Logstash, Fluentd, Elastic Agent, or a real
+webhook receiver. See `deploy/test-stand/FINDINGS.md`.
+
+## Why
+
+Filebeat drops a document that Elasticsearch refuses with status 400 and never retries it. In 9.5.8 its main
+log says only `events were dropped! Check the event_data log`; the reason and the document are in a second
+file, `filebeat-events-data-*.ndjson`. Fluent Bit and Vector name the reason in their log but give up after
+one retry (Fluent Bit) or at once (Vector), and they do the same when the index is blocked by a full disk,
+where Filebeat keeps the event. Nobody reads these lines, so logs vanish unnoticed.
+
+## What it reads, what it finds
+
+| Shipper | Lines used | Finds |
+|---------|-----------|-------|
+| `filebeat` | main log (JSON) and event_data log | `dropped_event` (with the document), `throttled`, `connect_error`, summary |
+| `fluent-bit` | `bulk response reported errors` and `chunk ... cannot be retried` | `dropped_event` when it gives up, `throttled` for 429 |
+| `vector` | `Not retriable; dropping the request` and `Events dropped` | `dropped_event`, summary |
+
+Causes: `mapping_conflict` (field and type), `field_limit`, `strict_mapping`, `write_overload`,
+`disk_flood_stage`, `other`, `unknown`. A plain `429 Too Many Requests` (Filebeat) does not say why; esror
+reports it as `unknown` and does not guess. Vector counts whole requests, so its summary can be larger than
+the number of refused events. Neither Fluent Bit nor Vector writes the refused document into its log.
+
+## Run
+
+Filebeat must write its logs to files, both in one directory (`logging.to_files: true`, no `-e`). Fluent Bit
+and Vector write to standard output; give esror a file (a sidecar that shares the file, or the node's container
+log) or pipe it in.
+
+```bash
+go build -trimpath -buildvcs=false -o esror ./cmd/esror
+./esror -file '/usr/share/filebeat/logs/*' -metrics-listen :9201
+kubectl logs -f deploy/vector | ./esror -file vector:- -metrics-listen ''
+```
+
+`-file` is `[shipper:]path`; the shipper is `filebeat` (default), `fluent-bit` or `vector`, and `-` reads
+standard input. `ESROR_WEBHOOK_URL` or `-webhook-url-file` sets the webhook (the URL is a
+secret, so it is not a flag). A message is sent for the first finding of each kind and then one summary per
+`-repeat` (default 1 h). The dropped document is in the message only with `-include-sample`.
+
+Metrics at `/metrics`: `esror_findings_total{shipper,kind,cause,error_type,field,field_type}`, `esror_lines_total`,
+`esror_shipper_dropped_summary_events_total{shipper}`, `esror_webhook_failures_total`. For Filebeat, if the summary
+counter grows faster than `esror_findings_total{shipper="filebeat",kind="dropped_event"}`, esror is not reading
+the event_data log.
+
+## Not done yet
+
+Image and Helm chart, a reference page for every flag, a fuzz target for the parser, CI, Logstash and
+Fluentd and Elastic Agent logs, polling of the Elasticsearch API (disk watermarks, ILM).
+
+## Tests
+
+```bash
+gotestsum --junitfile results/junit.xml -- -race ./...
+```
