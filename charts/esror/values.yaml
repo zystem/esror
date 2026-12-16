@@ -1,0 +1,70 @@
+image:
+  repository: ghcr.io/zystem/esror
+  # Empty means the appVersion of the chart. Set a digest to pin the image: it wins over the tag.
+  tag: ""
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# The logs to read. REQUIRED: at least one entry. `shipper` is filebeat, fluent-bit or vector.
+# `path` is a file or glob on the node, below hostLogs.path. Container logs of Kubernetes are
+# /var/log/pods/<namespace>_<pod>_<uid>/<container>/<n>.log, so a glob on the pod name is enough:
+#   sources:
+#     - {shipper: vector,     path: "/var/log/pods/logging_vector-*/vector/*.log"}
+#     - {shipper: fluent-bit, path: "/var/log/pods/logging_fluent-bit-*/fluent-bit/*.log"}
+sources: []
+
+# The files are container logs in the CRI format (a prefix before every line). Switch off only for
+# files that are written by the shipper itself (for example Filebeat with logging.to_files).
+containerLog: true
+# Read files that exist at start from their beginning. Default: from their end (only new lines).
+fromStart: false
+# How often a summary of a repeated finding is sent to the webhook.
+repeat: 1h
+# Put the dropped event itself into the first webhook message. It may hold secrets.
+includeSample: false
+
+webhook:
+  # The URL is a secret. Either give it here (the chart makes a Secret) or name a Secret that has it.
+  # Both empty: no webhook, only metrics.
+  url: ""
+  existingSecret: ""
+  existingSecretKey: url
+
+metrics:
+  port: 9201
+  service:
+    enabled: true
+  # Needs the Prometheus Operator CRDs.
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+
+# The node directory with the container logs. It is mounted read-only into the pod at the same path.
+hostLogs:
+  path: /var/log/pods
+
+# esror runs as root by default: the log files of other pods are readable by root only.
+# The root file system is read-only, all capabilities are dropped.
+# A hostPath volume is not allowed by the Pod Security levels "baseline" and "restricted": the
+# namespace needs the level "privileged" (see README).
+podSecurityContext: {}
+securityContext:
+  runAsUser: 0
+  runAsNonRoot: false
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities: {drop: [ALL]}
+  seccompProfile: {type: RuntimeDefault}
+
+resources:
+  requests: {cpu: 20m, memory: 32Mi}
+  limits: {memory: 128Mi}
+
+nodeSelector: {}
+# By default the DaemonSet runs on every node that has a shipper: tolerate what the shippers tolerate.
+tolerations: []
+affinity: {}
+podAnnotations: {}
+priorityClassName: ""
+extraArgs: []
