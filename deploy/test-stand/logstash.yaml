@@ -1,0 +1,48 @@
+# Logstash beside the other shippers of shippers.yaml, writing to the same Elasticsearch.
+# The "writer" container (the Filebeat image, only for its shell) appends test lines to /logs.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: logstash, namespace: esror-test}
+data:
+  logstash.conf: |
+    input {
+      file { path => "/logs/app.log"  start_position => "beginning" sincedb_path => "/tmp/app.sincedb"  codec => json type => "app" }
+      file { path => "/logs/wide.log" start_position => "beginning" sincedb_path => "/tmp/wide.sincedb" codec => json type => "wide" }
+    }
+    output {
+      if [type] == "app"  { elasticsearch { hosts => ["http://es:9200"] index => "logstash-app" } }
+      if [type] == "wide" { elasticsearch { hosts => ["http://es:9200"] index => "logstash-wide" } }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: logstash, namespace: esror-test}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: logstash}}
+  template:
+    metadata: {labels: {app: logstash}}
+    spec:
+      containers:
+        - name: logstash
+          image: docker.elastic.co/logstash/logstash:9.5.8
+          env:
+            - {name: XPACK_MONITORING_ENABLED, value: "false"}
+            - {name: LS_JAVA_OPTS, value: "-Xms512m -Xmx512m"}
+          resources:
+            requests: {cpu: 50m, memory: 768Mi}
+            limits: {memory: 1Gi}
+          volumeMounts:
+            - {name: pipeline, mountPath: /usr/share/logstash/pipeline}
+            - {name: logs, mountPath: /logs}
+            - {name: tmp, mountPath: /tmp}
+        - name: writer
+          image: docker.elastic.co/beats/filebeat:9.5.8
+          command: ["sleep", "infinity"]
+          resources:
+            requests: {cpu: 1m, memory: 8Mi}
+          volumeMounts: [{name: logs, mountPath: /logs}]
+      volumes:
+        - {name: pipeline, configMap: {name: logstash}}
+        - {name: logs, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}

@@ -1,12 +1,12 @@
 # esror
 
-Reads the own logs of Filebeat, Fluent Bit and Vector and tells you what they do not: documents dropped
+Reads the own logs of Filebeat, Fluent Bit, Vector and Logstash and tells you what they do not: documents dropped
 because of a mapping conflict (`failed to parse field [x] of type [y]`) or a field limit, events lost while the
 Elasticsearch disk is full, throttling (429), a lost connection. It exports Prometheus counters and sends a
 webhook message for each new kind of problem.
 
 Status: early, 2026-12-16. Run only on the test stand (Filebeat 9.5.8, Fluent Bit 5.2.2, Vector 0.64.0,
-Elasticsearch 9.5.8, one node). Not run against other versions, Logstash, Fluentd, Elastic Agent, or a real
+Logstash 9.5.8, Elasticsearch 9.5.8, one node). Not run against other versions, Fluentd, Elastic Agent, or a real
 webhook receiver. See `deploy/test-stand/FINDINGS.md`.
 
 ## Why
@@ -15,7 +15,8 @@ Filebeat drops a document that Elasticsearch refuses with status 400 and never r
 log says only `events were dropped! Check the event_data log`; the reason and the document are in a second
 file, `filebeat-events-data-*.ndjson`. Fluent Bit and Vector name the reason in their log but give up after
 one retry (Fluent Bit) or at once (Vector), and they do the same when the index is blocked by a full disk,
-where Filebeat keeps the event. Nobody reads these lines, so logs vanish unnoticed.
+where Filebeat and Logstash keep the event. Logstash drops a refused document too (unless its dead letter queue
+is on) and logs the reason and the whole document at WARN. Nobody reads these lines, so logs vanish unnoticed.
 
 ## What it reads, what it finds
 
@@ -24,11 +25,14 @@ where Filebeat keeps the event. Nobody reads these lines, so logs vanish unnotic
 | `filebeat` | main log (JSON) and event_data log | `dropped_event` (with the document), `throttled`, `connect_error`, summary |
 | `fluent-bit` | `bulk response reported errors` and `chunk ... cannot be retried` | `dropped_event` when it gives up, `throttled` for 429 |
 | `vector` | `Not retriable; dropping the request` and `Events dropped` | `dropped_event`, summary |
+| `logstash` | plain text log: `Could not index event to Elasticsearch` (WARN), `Retrying failed action` with status 429 (INFO), `Attempted to send a bulk request but ... unreachable` (ERROR) | `dropped_event` (with the document as Logstash printed it), `throttled`, `connect_error` |
 
 Causes: `mapping_conflict` (field and type), `field_limit`, `strict_mapping`, `write_overload`,
 `disk_flood_stage`, `other`, `unknown`. A plain `429 Too Many Requests` (Filebeat) does not say why; esror
 reports it as `unknown` and does not guess. Vector counts whole requests, so its summary can be larger than
-the number of refused events. Neither Fluent Bit nor Vector writes the refused document into its log.
+the number of refused events. Neither Fluent Bit nor Vector writes the refused document into its log. Logstash's JSON log format
+(`log.format: json`) is not read, and neither is the dead letter queue (not run: a Logstash with
+`dead_letter_queue.enable`, where the line may not be written).
 
 ## Install in a cluster
 
@@ -84,7 +88,7 @@ kubectl logs -f deploy/vector | ./esror -file vector:- -metrics-listen ''
 ```
 
 `-container-log` removes the prefix that the container runtime puts before every line (CRI format) and joins
-lines that it cut. `-file` is `[shipper:]path`; the shipper is `filebeat` (default), `fluent-bit` or `vector`, and `-` reads
+lines that it cut. `-file` is `[shipper:]path`; the shipper is `filebeat` (default), `fluent-bit`, `vector` or `logstash`, and `-` reads
 standard input. `ESROR_WEBHOOK_URL` or `-webhook-url-file` sets the webhook (the URL is a
 secret, so it is not a flag). A message is sent for the first finding of each kind and then one summary per
 `-repeat` (default 1 h). The dropped document is in the message only with `-include-sample`.
@@ -137,7 +141,7 @@ python3 -I tools/ci/fuzz.py --fuzztime 30s --junit results/fuzz-junit.xml
 ## Fuzzing
 
 The parsers read text that esror does not control, so each has a fuzz target (`internal/shipperlog/fuzz_test.go`,
-`internal/tail/fuzz_test.go`): Filebeat, Fluent Bit (a single line and a sequence of lines), Vector, and the
+`internal/tail/fuzz_test.go`): Filebeat, Fluent Bit (a single line and a sequence of lines), Vector, Logstash, and the
 cutting of input into lines. The seeds are the real log lines in `testdata/`. Every input must give the same
 answer twice and a finding that holds the invariants in `checkFinding`; the line cutter must give the input
 back. A crash is kept in `testdata/fuzz/<Target>/` and `go test` replays it from then on.

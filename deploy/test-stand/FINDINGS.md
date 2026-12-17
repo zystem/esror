@@ -18,7 +18,7 @@ Cases 3 and 4 look the same in the Filebeat console. The reason is only in the r
 ## Fluent Bit 5.2.2 and Vector 0.64.0 on the same stand, 2026-12-16
 
 Same Elasticsearch, same lines. Manifest: `shippers.yaml`. Defaults of both were used (no retry settings changed).
-Not run: Logstash, Fluentd, Elastic Agent, OpenTelemetry Collector; the 429 of case 4 (indexing pressure).
+Not run: Fluentd, Elastic Agent, OpenTelemetry Collector; the 429 of case 4 (indexing pressure).
 
 | Case | Fluent Bit | Vector |
 |------|-----------|--------|
@@ -27,3 +27,19 @@ Not run: Logstash, Fluentd, Elastic Agent, OpenTelemetry Collector; the 429 of c
 | 3 flood stage (per-item 429 `cluster_block_exception` inside a 200 bulk answer) | one retry after 11 s, then `cannot be retried`: **the event is lost** | `Not retriable; dropping the request`: **the event is lost at once** |
 
 Filebeat keeps and retries the same case-3 event, so the same disk problem loses data in Fluent Bit and Vector and not in Filebeat.
+
+## Logstash 9.5.8 on the same stand, 2026-12-17
+
+Same Elasticsearch. Manifest: `logstash.yaml` (file input, `elasticsearch` output with the defaults; the indices
+`logstash-app` with `status` as `long` and `logstash-wide` with the limit 60 were made by hand). The lines used by
+the parser are in `internal/shipperlog/testdata/logstash.log`. Logstash writes its log to standard output as plain text.
+
+| Case | What Logstash logs | Event |
+|------|--------------------|-------|
+| 1 mapping conflict (400 for one item) | WARN `Could not index event to Elasticsearch. {status: 400, action: [..., <the whole event>], response: {... "type" => "document_parsing_exception", "reason" => "... failed to parse field [status] of type [long] ..."}}` | lost (the dead letter queue is off by default) |
+| 2 field limit | same line, reason `Limit of total fields [60] has been exceeded` | lost |
+| 3 flood stage (watermarks above the free space) | **INFO**, not WARN: `Retrying failed action {status: 429, ..., error: {"type" => "cluster_block_exception", "reason" => "... flood-stage watermark ..."}}`, then `Retrying individual bulk actions ... {count: 1}`, again after 2, 4, 8, 16 s | **kept**: after the block was removed the event arrived once |
+| 4 Elasticsearch stopped for a minute | WARN `Marking url as dead`, ERROR `Attempted to send a bulk request but Elasticsearch appears to be unreachable or down` and `... no living connections in the pool`, with a growing wait | kept (retried) |
+
+A log that is read only at WARN and above misses the flood stage in Logstash. Not run: the 429 of indexing
+pressure, the dead letter queue, the JSON log format, a Logstash pipeline with several workers.

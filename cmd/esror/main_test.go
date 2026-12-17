@@ -4,11 +4,12 @@ import "testing"
 
 func TestSplitSpec(t *testing.T) {
 	for spec, want := range map[string][2]string{
-		"/logs/*":               {"filebeat", "/logs/*"},
-		"-":                     {"filebeat", "-"},
-		"vector:/var/log/v.log": {"vector", "/var/log/v.log"},
-		"fluent-bit:-":          {"fluent-bit", "-"},
-		"filebeat:/x":           {"filebeat", "/x"},
+		"/logs/*":                 {"filebeat", "/logs/*"},
+		"-":                       {"filebeat", "-"},
+		"vector:/var/log/v.log":   {"vector", "/var/log/v.log"},
+		"logstash:/var/log/l.log": {"logstash", "/var/log/l.log"},
+		"fluent-bit:-":            {"fluent-bit", "-"},
+		"filebeat:/x":             {"filebeat", "/x"},
 	} {
 		s, p := splitSpec(spec)
 		if s != want[0] || p != want[1] {
@@ -19,7 +20,7 @@ func TestSplitSpec(t *testing.T) {
 
 func TestLooksLikeShipper(t *testing.T) {
 	for spec, want := range map[string]bool{
-		"logstash:/x": true, "fluentbit:-": true,
+		"logstach:/x": true, "fluentbit:-": true,
 		"/logs/*": false, "-": false, "./a:b": false, "/var/log/a:b.log": false,
 	} {
 		if got := looksLikeShipper(spec); got != want {
