@@ -1,5 +1,5 @@
 // Package shipperlog turns lines of a log shipper's own log (Filebeat, Fluent Bit,
-// Vector) into findings: a dropped event, throttling, a lost connection.
+// Vector, Logstash) into findings: a dropped event, throttling, a lost connection.
 //
 // Only what the shipper writes is known here. Where it does not say why
 // (a plain 429), the cause is "unknown" and the finding says so.
@@ -40,6 +40,7 @@ const (
 	Filebeat  = "filebeat"
 	FluentBit = "fluent-bit"
 	Vector    = "vector"
+	Logstash  = "logstash"
 )
 
 // Finding is one thing found in one or more log lines.
@@ -64,7 +65,7 @@ type Parser interface {
 	Parse(line []byte) (Finding, bool)
 }
 
-// New returns a parser for the shipper: "filebeat", "fluent-bit" or "vector".
+// New returns a parser for the shipper: "filebeat", "fluent-bit", "vector" or "logstash".
 func New(shipper string) (Parser, error) {
 	switch shipper {
 	case Filebeat:
@@ -73,8 +74,10 @@ func New(shipper string) (Parser, error) {
 		return newFluentBit(), nil
 	case Vector:
 		return &vector{}, nil
+	case Logstash:
+		return &logstash{}, nil
 	}
-	return nil, fmt.Errorf("unknown shipper %q (want filebeat, fluent-bit or vector)", shipper)
+	return nil, fmt.Errorf("unknown shipper %q (want filebeat, fluent-bit, vector or logstash)", shipper)
 }
 
 var (

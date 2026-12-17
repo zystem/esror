@@ -6,7 +6,7 @@ image:
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
-# The logs to read. REQUIRED: at least one entry. `shipper` is filebeat, fluent-bit or vector.
+# The logs to read. REQUIRED: at least one entry. `shipper` is filebeat, fluent-bit, vector or logstash.
 # `path` is a file or glob on the node, below hostLogs.path. Container logs of Kubernetes are
 # /var/log/pods/<namespace>_<pod>_<uid>/<container>/<n>.log, so a glob on the pod name is enough:
 #   sources:
