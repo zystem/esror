@@ -40,11 +40,20 @@ class Fail(Exception):
     pass
 
 
-def run(args, *, stdin=None, env=None, cwd=None):
+def run(args, *, stdin=None, env=None, cwd=None, both=False):
+    """Run a program; return its standard output (with both=True, its output and its error output)."""
     r = subprocess.run(args, input=stdin, env=env, cwd=cwd, capture_output=True, text=True)
     if r.returncode != 0:
         raise Fail(f"{' '.join(map(str, args[:3]))} failed ({r.returncode}):\n{(r.stdout + r.stderr)[-2000:]}")
-    return r.stdout
+    return r.stdout + r.stderr if both else r.stdout
+
+
+def push_digest(text: str) -> str:
+    """The digest that `helm push` prints ("Digest: sha256:..."); helm writes it to the error output."""
+    m = re.search(r"^Digest:\s*(sha256:[0-9a-f]{64})\s*$", text, re.M)
+    if not m:
+        raise Fail("helm push did not print a digest:\n" + text)
+    return m.group(1)
 
 
 def sha256(path: Path) -> str:
@@ -164,11 +173,8 @@ def cmd_build(a) -> int:
     run(["helm", "package", "charts/esror", "--version", version, "--app-version", version, "-d", str(dist)])
     if not a.dry_run:
         docker_login("ghcr.io", ["helm", "registry"])
-        out = run(["helm", "push", str(dist / f"esror-{version}.tgz"), CHART_REPO])
-        m = re.search(r"Digest:\s*(sha256:[0-9a-f]{64})", out)
-        if not m:
-            raise Fail("helm push did not print a digest:\n" + out)
-        chart_digest = m.group(1)
+        out = run(["helm", "push", str(dist / f"esror-{version}.tgz"), CHART_REPO], both=True)
+        chart_digest = push_digest(out)
 
     files = sorted(p for p in dist.iterdir() if p.suffix in (".gz", ".tgz"))
     (dist / "SHA256SUMS").write_text("".join(f"{sha256(p)}  {p.name}\n" for p in files))
