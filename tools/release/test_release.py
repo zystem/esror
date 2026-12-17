@@ -48,6 +48,17 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual((m.uid, m.gid, m.mode, m.mtime), (0, 0, 0o755, 5))
 
 
+class PushDigestTests(unittest.TestCase):
+    def test_found_in_the_output(self):
+        d = "sha256:" + "ab" * 32
+        self.assertEqual(release.push_digest(f"Pushed: ghcr.io/x/charts/esror:0.1.0\nDigest: {d}\n"), d)
+
+    def test_missing(self):
+        for text in ("", "Pushed: ghcr.io/x:0.1.0\n", "Digest: sha256:short\n"):
+            with self.assertRaises(release.Fail, msg=text):
+                release.push_digest(text)
+
+
 class DigestTests(unittest.TestCase):
     def test_digest_pattern(self):
         self.assertTrue(release.DIGEST.match("sha256:" + "a" * 64))
