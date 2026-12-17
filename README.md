@@ -33,8 +33,8 @@ the number of refused events. Neither Fluent Bit nor Vector writes the refused d
 ## Install in a cluster
 
 esror runs as a DaemonSet and reads the container logs of the shippers on each node (`/var/log/pods`). The
-chart is in `charts/esror`. It is not published to a registry yet, and neither is the image
-(`ghcr.io/zystem/esror`): until then build the image, push it where your cluster can pull it, and install
+chart is in `charts/esror`. The release workflow publishes the image and the chart (see Releases), but no
+release has been made yet: until then build the image, push it where your cluster can pull it, and install
 from the checkout.
 
 ```bash
@@ -88,9 +88,34 @@ Metrics at `/metrics`: `esror_findings_total{shipper,kind,cause,error_type,field
 counter grows faster than `esror_findings_total{shipper="filebeat",kind="dropped_event"}`, esror is not reading
 the event_data log.
 
+## Releases
+
+A release is made by pushing a tag `vMAJOR.MINOR.PATCH` (`.github/workflows/release.yml`,
+`tools/release/release.py`). The tag must equal `version` and `appVersion` in `charts/esror/Chart.yaml`.
+The job builds from a clean tree and publishes:
+
+- `esror_<version>_linux_{amd64,arm64}.tar.gz` and `SHA256SUMS` as release assets (the archives are repeatable:
+  the same source gives the same bytes);
+- the image `ghcr.io/zystem/esror:<version>` for both architectures (cross-compiled, no emulation); the program
+  in it is checked to be, byte for byte, the program in the archive of the same architecture;
+- the chart `oci://ghcr.io/zystem/charts/esror` (the packed chart is not byte-repeatable: `helm package` writes times);
+- signed build provenance of each file, the image and the chart (GitHub artifact attestations; SLSA Build L2,
+  L3 is not claimed), and the bundle of each as a release asset `esror_<version>_*.intoto.jsonl`.
+
+The job verifies every attestation with `gh attestation verify` before it creates the release. You can too:
+
+```bash
+gh attestation verify esror_0.1.0_linux_amd64.tar.gz --repo zystem/esror
+gh attestation verify oci://ghcr.io/zystem/esror@sha256:<digest> --repo zystem/esror
+```
+
+Status 2026-12-17: the build, the comparison and `helm package` were run (dry run, `--dry-run`, locally and in CI).
+Not run: a real release: no push to ghcr.io, no attestation, no `gh attestation verify`, no GitHub release.
+The first release creates the packages private; make them public in the package settings.
+
 ## Not done yet
 
-Publishing the image and the chart (release workflow with provenance), a reference page for every flag, Logstash and
+A first real release, a reference page for every flag, Logstash and
 Fluentd and Elastic Agent logs, polling of the Elasticsearch API (disk watermarks, ILM).
 
 ## Tests

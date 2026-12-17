@@ -1,0 +1,56 @@
+name: release
+# Push a tag vMAJOR.MINOR.PATCH. The tag must match version and appVersion in charts/esror/Chart.yaml.
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    # Only this job can write; the rights are the least that publishing and signing need.
+    permissions:
+      contents: write       # create the release
+      packages: write       # push the image and the chart to ghcr.io
+      id-token: write       # sign the provenance
+      attestations: write   # store the provenance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: go.mod}
+      # Checks the tree and the version, builds, compares the image with the archives, pushes.
+      - id: build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 -I tools/release/release.py build --dist "$RUNNER_TEMP/dist" --tag "$GITHUB_REF_NAME"
+      - id: attest_files
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            ${{ runner.temp }}/dist/*.tar.gz
+            ${{ runner.temp }}/dist/*.tgz
+      - id: attest_image
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/zystem/esror
+          subject-digest: ${{ steps.build.outputs.image_digest }}
+          push-to-registry: true
+      - id: attest_chart
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/zystem/charts/esror
+          subject-digest: ${{ steps.build.outputs.chart_digest }}
+          push-to-registry: true
+      # Verifies every file, the image and the chart with `gh attestation verify`, then makes the release.
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUNDLE_FILES: ${{ steps.attest_files.outputs.bundle-path }}
+          BUNDLE_IMAGE: ${{ steps.attest_image.outputs.bundle-path }}
+          BUNDLE_CHART: ${{ steps.attest_chart.outputs.bundle-path }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.image_digest }}
+          CHART_DIGEST: ${{ steps.build.outputs.chart_digest }}
+        run: >-
+          python3 -I tools/release/release.py finish --dist "$RUNNER_TEMP/dist" --tag "$GITHUB_REF_NAME"
+          --bundle-files "$BUNDLE_FILES" --bundle-image "$BUNDLE_IMAGE" --bundle-chart "$BUNDLE_CHART"
+          --image-digest "$IMAGE_DIGEST" --chart-digest "$CHART_DIGEST"
