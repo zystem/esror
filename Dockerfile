@@ -12,6 +12,10 @@ COPY internal ./internal
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -buildvcs=false \
     -ldflags="-s -w -X main.version=$VERSION -X main.commit=$COMMIT" -o /out/esror ./cmd/esror
 
+# The program alone, for tools/release/release.py: it exports this stage and compares it with the archive.
+FROM scratch AS bin
+COPY --from=build /out/esror /esror
+
 # Nothing but the program and the CA certificates (the webhook is usually https).
 FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
