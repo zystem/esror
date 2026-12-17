@@ -33,18 +33,19 @@ the number of refused events. Neither Fluent Bit nor Vector writes the refused d
 ## Install in a cluster
 
 esror runs as a DaemonSet and reads the container logs of the shippers on each node (`/var/log/pods`). The
-chart is in `charts/esror`. The release workflow publishes the image and the chart (see Releases), but no
-release has been made yet: until then build the image, push it where your cluster can pull it, and install
-from the checkout.
+image and the chart are published with the release (see Releases): `ghcr.io/zystem/esror` and
+`oci://ghcr.io/zystem/charts/esror`, both public, version 0.1.0.
 
 ```bash
-docker build -t REGISTRY/esror:0.1.0 --build-arg VERSION=0.1.0 --build-arg COMMIT=$(git rev-parse HEAD) .
-docker push REGISTRY/esror:0.1.0
-helm upgrade --install esror ./charts/esror -n logging \
-  --set image.repository=REGISTRY/esror \
+helm upgrade --install esror oci://ghcr.io/zystem/charts/esror --version 0.1.0 -n logging \
   --set 'sources[0].shipper=vector' --set 'sources[0].path=/var/log/pods/logging_vector-*/vector/*.log' \
   --dry-run
 ```
+
+The path is `/var/log/pods/<namespace>_<pod>_<uid>/<container name>/*.log`: the container name is the one in the
+pod spec (Fluent Bit of the stand is `fluentbit`, not `fluent-bit`); a name that matches nothing gives no error
+and no finding. To build the image yourself instead, see the `Dockerfile` (`docker build --build-arg VERSION=...
+--build-arg COMMIT=...`) and use `./charts/esror` with `--set image.repository=...`.
 
 Drop `--dry-run` to install. Without `sources` the chart refuses to render. What to look at afterwards:
 
@@ -61,8 +62,13 @@ kubectl -n logging get ds esror           # one pod on every node
 - `metrics.serviceMonitor.enabled=true` adds a ServiceMonitor (needs the Prometheus Operator CRDs).
 - All values, with their defaults, are in `charts/esror/values.yaml`.
 
-Run on 2026-12-17: `helm lint`, `helm template`, and a server-side dry run of the manifests on a test cluster
-(accepted). Not run: the image pulled and started by the DaemonSet in a cluster, and reading real node files.
+Run on 2026-12-17 in a test cluster (namespace `esror-test`, three nodes, the published chart and image 0.1.0,
+pulled without a login): the DaemonSet started on every node and read the real files of the node. A document that
+Elasticsearch refused because of a mapping conflict, sent by Fluent Bit, gave the finding
+`kind=dropped_event cause=mapping_conflict field=status field_type=long`. Two things found on the way: a node with
+no free CPU requests (the default is 20m) keeps the pod pending and blocks the rolling update (lower
+`resources.requests.cpu` or free the node); and the namespace needed the Pod Security label `privileged`.
+Not run in the cluster: Vector findings, `/metrics` read from a pod, the webhook, `serviceMonitor`.
 
 ## Run
 
@@ -109,13 +115,16 @@ gh attestation verify esror_0.1.0_linux_amd64.tar.gz --repo zystem/esror
 gh attestation verify oci://ghcr.io/zystem/esror@sha256:<digest> --repo zystem/esror
 ```
 
-Status 2026-12-17: the build, the comparison and `helm package` were run (dry run, `--dry-run`, locally and in CI).
-Not run: a real release: no push to ghcr.io, no attestation, no `gh attestation verify`, no GitHub release.
-The first release creates the packages private; make them public in the package settings.
+Run on 2026-12-17: release v0.1.0. The first try failed (the digest that `helm push` prints is on its error
+output, fixed in the next change); the tag was made again on the fixed commit and the job passed: archives,
+`SHA256SUMS`, image, chart and three attestation bundles are assets of the release. The job's own
+`gh attestation verify` passed. Not run by hand: `gh attestation verify` from a machine of a user, and a check
+that the image of the other architecture starts (only the build and the byte comparison were run).
+The first release creates the packages private; they were made public in the package settings.
 
 ## Not done yet
 
-A first real release, a reference page for every flag, Logstash and
+A reference page for every flag, Logstash and
 Fluentd and Elastic Agent logs, polling of the Elasticsearch API (disk watermarks, ILM).
 
 ## Tests
