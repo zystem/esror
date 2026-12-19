@@ -128,6 +128,12 @@ output, fixed in the next change); the tag was made again on the fixed commit an
 that the image of the other architecture starts (only the build and the byte comparison were run).
 The first release creates the packages private; they were made public in the package settings.
 
+Run on 2026-12-19: release v0.2.0 (adds the Logstash and Fluentd parsers). The job passed on the first try. The
+release has the two archives, `SHA256SUMS`, the chart `esror-0.2.0.tgz` and three attestation bundles. The job's
+own `gh attestation verify` passed. The manifests of `ghcr.io/zystem/esror:0.2.0` and
+`ghcr.io/zystem/charts/esror:0.2.0` were read without a login (HTTP 200). Not run: `gh attestation verify` by
+hand, an install of the 0.2.0 chart in a cluster, and a start of the image of the arm64 architecture.
+
 ## Not done yet
 
 A reference page for every flag, Logstash and
