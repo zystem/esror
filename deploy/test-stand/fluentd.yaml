@@ -1,0 +1,80 @@
+# Fluentd beside the other shippers of shippers.yaml and logstash.yaml, writing to the same Elasticsearch.
+# The "writer" container (the Filebeat image, only for its shell) appends test lines to /logs.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: fluentd, namespace: esror-test}
+data:
+  fluent.conf: |
+    <source>
+      @type tail
+      path /logs/app.log
+      pos_file /tmp/app.pos
+      tag app
+      read_from_head true
+      <parse>
+        @type json
+      </parse>
+    </source>
+    <source>
+      @type tail
+      path /logs/wide.log
+      pos_file /tmp/wide.pos
+      tag wide
+      read_from_head true
+      <parse>
+        @type json
+      </parse>
+    </source>
+    <match app>
+      @type elasticsearch
+      host es
+      port 9200
+      index_name fluentd-app
+      <buffer>
+        flush_interval 1s
+        retry_wait 1s
+        retry_max_interval 10s
+      </buffer>
+    </match>
+    <match wide>
+      @type elasticsearch
+      host es
+      port 9200
+      index_name fluentd-wide
+      <buffer>
+        flush_interval 1s
+        retry_wait 1s
+        retry_max_interval 10s
+      </buffer>
+    </match>
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: fluentd, namespace: esror-test}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: fluentd}}
+  template:
+    metadata: {labels: {app: fluentd}}
+    spec:
+      containers:
+        - name: fluentd
+          image: fluent/fluentd-kubernetes-daemonset:v1.20.1-debian-elasticsearch8-1.1
+          command: ["fluentd", "-c", "/config/fluent.conf"]
+          resources:
+            requests: {cpu: 20m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: cfg, mountPath: /config}
+            - {name: logs, mountPath: /logs}
+            - {name: tmp, mountPath: /tmp}
+        - name: writer
+          image: docker.elastic.co/beats/filebeat:9.5.8
+          command: ["sleep", "infinity"]
+          resources:
+            requests: {cpu: 1m, memory: 8Mi}
+          volumeMounts: [{name: logs, mountPath: /logs}]
+      volumes:
+        - {name: cfg, configMap: {name: fluentd}}
+        - {name: logs, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}

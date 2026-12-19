@@ -43,3 +43,22 @@ the parser are in `internal/shipperlog/testdata/logstash.log`. Logstash writes i
 
 A log that is read only at WARN and above misses the flood stage in Logstash. Not run: the 429 of indexing
 pressure, the dead letter queue, the JSON log format, a Logstash pipeline with several workers.
+
+## Fluentd 1.20.1 on the same stand, 2026-12-19
+
+Image `fluent/fluentd-kubernetes-daemonset:v1.20.1-debian-elasticsearch8-1.1` (fluent-plugin-elasticsearch 5.4.4),
+manifest `fluentd.yaml`, the output with the defaults (the buffer waits are shortened). The indices `fluentd-app`
+(`status` as `long`) and `fluentd-wide` (limit 60) were made by hand. The lines used by the parser are in
+`internal/shipperlog/testdata/fluentd.log`. The `tail` input looks for new files only every 60 s.
+
+| Case | What Fluentd logs | Event |
+|------|-------------------|-------|
+| 1 mapping conflict (400) | default: WARN `dump an error event: error_class=...ElasticsearchError error="400 - Rejected by Elasticsearch" ... tag="app" ... record={...}`. **No type, no reason.** With `log_es_400_reason true`: `error="400 - Rejected by Elasticsearch [error type]: document_parsing_exception [reason]: '... failed to parse field [status] of type [long] ...'"` | lost; the document is in the line |
+| 2 field limit | same two forms; the reason `Limit of total fields [60] has been exceeded` is there only with `log_es_400_reason true` | lost |
+| 3 flood stage | **no line at all** at the default log level | kept; it arrived once, after the block was removed |
+| 4 Elasticsearch stopped for a minute | WARN `failed to flush the buffer. retry_times=N next_retry_time=... error="could not push logs to Elasticsearch cluster (...): ... (Errno::EPERM)"`, the wait grows | kept (retried) |
+
+With the default config esror sees that a document was lost but not why (cause `unknown`); the reason needs
+`log_es_400_reason true`. It cannot see the flood stage of Fluentd at all. Not run: the debug log level (it may say
+more about 429), `retry_max_times` and the line when Fluentd gives up on a chunk, `@type elasticsearch_data_stream`,
+a `<label @ERROR>` that sends the events away, a Fluentd with several workers.
