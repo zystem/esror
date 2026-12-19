@@ -40,10 +40,10 @@ the number of refused events. Neither Fluent Bit nor Vector writes the refused d
 
 esror runs as a DaemonSet and reads the container logs of the shippers on each node (`/var/log/pods`). The
 image and the chart are published with the release (see Releases): `ghcr.io/zystem/esror` and
-`oci://ghcr.io/zystem/charts/esror`, both public, version 0.1.0.
+`oci://ghcr.io/zystem/charts/esror`, both public, version 0.2.0.
 
 ```bash
-helm upgrade --install esror oci://ghcr.io/zystem/charts/esror --version 0.1.0 -n logging \
+helm upgrade --install esror oci://ghcr.io/zystem/charts/esror --version 0.2.0 -n logging \
   --set 'sources[0].shipper=vector' --set 'sources[0].path=/var/log/pods/logging_vector-*/vector/*.log' \
   --dry-run
 ```
@@ -117,7 +117,7 @@ The job builds from a clean tree and publishes:
 The job verifies every attestation with `gh attestation verify` before it creates the release. You can too:
 
 ```bash
-gh attestation verify esror_0.1.0_linux_amd64.tar.gz --repo zystem/esror
+gh attestation verify esror_0.2.0_linux_amd64.tar.gz --repo zystem/esror
 gh attestation verify oci://ghcr.io/zystem/esror@sha256:<digest> --repo zystem/esror
 ```
 
