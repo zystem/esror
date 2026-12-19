@@ -8,6 +8,7 @@ func TestSplitSpec(t *testing.T) {
 		"-":                       {"filebeat", "-"},
 		"vector:/var/log/v.log":   {"vector", "/var/log/v.log"},
 		"logstash:/var/log/l.log": {"logstash", "/var/log/l.log"},
+		"fluentd:/var/log/f.log":  {"fluentd", "/var/log/f.log"},
 		"fluent-bit:-":            {"fluent-bit", "-"},
 		"filebeat:/x":             {"filebeat", "/x"},
 	} {

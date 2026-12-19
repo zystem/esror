@@ -60,7 +60,7 @@ func same(t *testing.T, got, want map[string]int) {
 }
 
 // testdata/ holds lines the shippers wrote on the test stand on 2026-12-16
-// (Filebeat 9.5.8, Fluent Bit 5.2.2, Vector 0.64.0, Logstash 9.5.8).
+// (Filebeat 9.5.8, Fluent Bit 5.2.2, Vector 0.64.0, Logstash 9.5.8, Fluentd 1.20.1 with fluent-plugin-elasticsearch 5.4.4).
 
 func TestFilebeatEventDataFile(t *testing.T) {
 	got := parseFile(t, Filebeat, "testdata/event_data.ndjson")
@@ -164,14 +164,47 @@ func TestLogstashOtherErrors(t *testing.T) {
 	}
 }
 
+func TestFluentdLog(t *testing.T) {
+	// Four documents were refused. Without log_es_400_reason (the default) the log does not say why: the first two.
+	// Five lines say that Elasticsearch cannot be reached.
+	got := parseFile(t, Fluentd, "testdata/fluentd.log")
+	same(t, tally(got), map[string]int{
+		"dropped_event/unknown":                      2,
+		"dropped_event/mapping_conflict/status/long": 1,
+		"dropped_event/field_limit":                  1,
+		"connect_error/unknown":                      5,
+	})
+	a := got[0]
+	if a.Status != 400 || a.ErrorType != "" || a.Time.IsZero() || !strings.Contains(a.Sample, `"k69" => 69`) {
+		t.Errorf("default drop = %+v", a)
+	}
+	c := got[2]
+	if c.ErrorType != "document_parsing_exception" || !strings.Contains(c.Sample, `"msg" => "BAD3"`) {
+		t.Errorf("drop with a reason = %+v", c)
+	}
+}
+
+func TestFluentdThrottle(t *testing.T) {
+	p, _ := New(Fluentd)
+	pre := `2026-12-19 14:23:08 +0000 [warn]: #0 failed to flush the buffer. retry_times=0 next_retry_time=2026-12-19 14:23:09 +0000 chunk="x" error_class=Fluent::Plugin::ElasticsearchOutput::RecoverableRequestFailure error="could not push logs to Elasticsearch cluster ({host: \"es\", port: 9200, scheme: \"http\"}): `
+	f, ok := p.Parse([]byte(pre + `[429] {\"error\":{\"type\":\"es_rejected_execution_exception\"}}"`))
+	if !ok || f.Kind != KindThrottled || f.Cause != CauseWriteOverload {
+		t.Errorf("429 = %+v ok=%v", f, ok)
+	}
+	if f, ok = p.Parse([]byte(pre + `[503] unavailable"`)); ok {
+		t.Errorf("503 gave %+v", f)
+	}
+}
+
 func TestNotFindings(t *testing.T) {
-	for _, shipper := range []string{Filebeat, FluentBit, Vector, Logstash} {
+	for _, shipper := range []string{Filebeat, FluentBit, Vector, Logstash, Fluentd} {
 		p, _ := New(shipper)
 		for _, l := range []string{
 			``, `not json`, `{"message":""}`,
 			`{"log.level":"info","@timestamp":"2026-12-16T19:38:55.511Z","message":"Starting metrics logging every 30s"}`,
 			`[2026/12/16 21:19:22.193] [ info] [output:es:es.0] worker #0 started`,
 			`2026-12-16T21:20:56.959Z  INFO vector::app: Log level is enabled. level="info"`,
+			`2026-12-19 14:13:54 +0000 [info]: #0 following tail of /logs/app.log`,
 			`[2026-12-17T21:24:07,119][INFO ][logstash.javapipeline    ][main] Pipeline started {"pipeline.id"=>"main"}`,
 			`[2026-12-17T21:25:37,974][INFO ][logstash.outputs.elasticsearch][main][x] Retrying individual bulk actions that failed or were rejected by the previous bulk request {count: 1}`,
 		} {

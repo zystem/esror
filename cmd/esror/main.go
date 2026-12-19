@@ -1,4 +1,4 @@
-// Command esror reads the own logs of log shippers (Filebeat, Fluent Bit, Vector, Logstash) and
+// Command esror reads the own logs of log shippers (Filebeat, Fluent Bit, Vector, Logstash, Fluentd) and
 // reports what they do not say loudly: documents dropped because of mapping conflicts
 // or field limits, events lost while the disk is full, throttling, a lost connection. It exports counters for
 // Prometheus and sends a webhook message for each new kind of problem.
@@ -41,7 +41,7 @@ func main() {
 		return
 	}
 	var files listFlag
-	flag.Var(&files, "file", "log file or glob to follow, as [shipper:]path; shipper is filebeat (default), fluent-bit, vector or logstash. Repeat for more. \"-\" reads standard input")
+	flag.Var(&files, "file", "log file or glob to follow, as [shipper:]path; shipper is filebeat (default), fluent-bit, vector, logstash or fluentd. Repeat for more. \"-\" reads standard input")
 	containerLog := flag.Bool("container-log", false, "the files are container logs in the CRI format (/var/log/pods/...): remove the runtime prefix and join cut lines")
 	fromStart := flag.Bool("from-start", false, "read files that exist at start from their beginning, not their end")
 	poll := flag.Duration("poll", time.Second, "how often files are checked")
@@ -130,7 +130,7 @@ func main() {
 	for _, spec := range files {
 		shipper, path := splitSpec(spec)
 		if shipper == shipperlog.Filebeat && !strings.HasPrefix(spec, shipperlog.Filebeat+":") && looksLikeShipper(spec) {
-			log.Error("bad -file: unknown shipper", "value", spec, "want", "filebeat, fluent-bit, vector or logstash")
+			log.Error("bad -file: unknown shipper", "value", spec, "want", "filebeat, fluent-bit, vector, logstash or fluentd")
 			os.Exit(2)
 		}
 		if _, err := shipperlog.New(shipper); err != nil {
@@ -185,7 +185,7 @@ func main() {
 
 // splitSpec splits "[shipper:]path". Without a known shipper prefix the shipper is filebeat.
 func splitSpec(spec string) (shipper, path string) {
-	for _, s := range []string{shipperlog.Filebeat, shipperlog.FluentBit, shipperlog.Vector, shipperlog.Logstash} {
+	for _, s := range []string{shipperlog.Filebeat, shipperlog.FluentBit, shipperlog.Vector, shipperlog.Logstash, shipperlog.Fluentd} {
 		if strings.HasPrefix(spec, s+":") {
 			return s, spec[len(s)+1:]
 		}

@@ -83,6 +83,7 @@ func FuzzFilebeat(f *testing.F)  { fuzzShipper(f, Filebeat, "event_data.ndjson",
 func FuzzFluentBit(f *testing.F) { fuzzShipper(f, FluentBit, "fluentbit.log") }
 func FuzzVector(f *testing.F)    { fuzzShipper(f, Vector, "vector.log") }
 func FuzzLogstash(f *testing.F)  { fuzzShipper(f, Logstash, "logstash.log") }
+func FuzzFluentd(f *testing.F)   { fuzzShipper(f, Fluentd, "fluentd.log") }
 
 // FuzzFluentBitSequence sends several lines in a row: the give-up line takes the
 // reason kept from an earlier line, so order and repetition matter.
