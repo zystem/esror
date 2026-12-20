@@ -104,6 +104,23 @@ standard input. `ESROR_WEBHOOK_URL` or `-webhook-url-file` sets the webhook (the
 secret, so it is not a flag). A message is sent for the first finding of each kind and then one summary per
 `-repeat` (default 1 h). The dropped document is in the message only with `-include-sample`.
 
+### Flags
+
+`esror -h` prints the same list. A change of a flag needs its line here: `tools/tests/test_readme_flags.py` fails otherwise.
+
+| Flag | Default | What it does |
+|---|---|---|
+| `-file [shipper:]path` | none; required | Log file or glob to follow. The shipper is `filebeat` (default), `fluent-bit`, `vector`, `logstash` or `fluentd`; `-` reads standard input. Repeat the flag for more files. |
+| `-container-log` | off | The files are container logs in the CRI format (`/var/log/pods/...`): remove the runtime prefix and join cut lines. |
+| `-from-start` | off, so files that exist at start are read from their end | Read files that exist at start from their beginning. |
+| `-poll duration` | `1s` | How often files are checked for new lines, new files and rotation. |
+| `-metrics-listen address` | `:9201` | Address for `/metrics` and `/healthz`; an empty value switches them off. |
+| `-webhook-url-file file` | none; no webhook unless `ESROR_WEBHOOK_URL` is set | File holding the webhook URL. The URL is a secret, so it is not a flag. |
+| `-repeat duration` | `1h` | Send a summary of repeated findings at most this often. |
+| `-include-sample` | off | Put the dropped event itself into the first message; it may hold secrets. |
+
+A change of any flag takes effect after a restart; esror reads its flags once.
+
 Metrics at `/metrics`: `esror_findings_total{shipper,kind,cause,error_type,field,field_type}`, `esror_lines_total`,
 `esror_shipper_dropped_summary_events_total{shipper}`, `esror_webhook_failures_total`. For Filebeat, if the summary
 counter grows faster than `esror_findings_total{shipper="filebeat",kind="dropped_event"}`, esror is not reading
@@ -146,8 +163,7 @@ on the same day (see "Install in a cluster").
 
 ## Not done yet
 
-A reference page for every flag, Logstash and
-Fluentd and Elastic Agent logs, polling of the Elasticsearch API (disk watermarks, ILM).
+Elastic Agent logs, and polling of the Elasticsearch API (disk watermarks, ILM).
 
 ## Tests
 
