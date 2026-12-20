@@ -166,6 +166,7 @@ on the same day (see "Install in a cluster").
 
 ## Documents
 
+- Use: [the webhook message](docs/webhook.md), [secrets](docs/secrets.md), [dependencies](docs/dependencies.md).
 - Understand: [architecture](docs/architecture.md), [assurance case](docs/assurance-case.md), [security requirements](docs/security-requirements.md).
 - Plan: [roadmap](docs/roadmap.md), [changelog](CHANGELOG.md).
 - Contribute: [CONTRIBUTING.md](CONTRIBUTING.md), [GOVERNANCE.md](GOVERNANCE.md), [SECURITY.md](SECURITY.md).
