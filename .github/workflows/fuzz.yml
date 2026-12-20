@@ -1,11 +1,13 @@
 name: fuzz-long
 # Hours of fuzzing, on GitHub and never on a laptop. The JUnit file says how long each target really ran.
+# Temporary: the corpus is lost between runs here. The long run moves to Buildbot (the corpus on the worker's
+# volume) and this schedule is removed after its first run there has passed.
 on:
   workflow_dispatch:
     inputs:
-      fuzztime:
-        description: time for each target, e.g. 50m
-        default: 50m
+      seconds:
+        description: seconds for all targets together
+        default: "18000"
   schedule:
     - cron: "47 2 * * 6"
 permissions:
@@ -20,8 +22,8 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: {go-version-file: go.mod}
       - env:
-          FUZZTIME: ${{ inputs.fuzztime || '50m' }}
-        run: python3 -I tools/ci/fuzz.py --fuzztime "$FUZZTIME" --junit results/fuzz-junit.xml
+          SECONDS_TOTAL: ${{ inputs.seconds || '18000' }}
+        run: python3 -I tools/fuzz.py --seconds "$SECONDS_TOTAL" --corpus results/corpus --crashes results/crashes --junit results/fuzz-junit.xml
       - if: always()
         run: python3 -I tools/ci/check_junit.py results/fuzz-junit.xml
       - if: always()
@@ -30,5 +32,6 @@ jobs:
           name: fuzz-long
           path: |
             results/fuzz-junit.xml
-            **/testdata/fuzz
+            results/crashes
+            results/corpus
           if-no-files-found: warn

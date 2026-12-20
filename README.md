@@ -143,7 +143,7 @@ Fluentd and Elastic Agent logs, polling of the Elasticsearch API (disk watermark
 
 ```bash
 gotestsum --junitfile results/junit.xml -- -race ./...
-python3 -I tools/ci/fuzz.py --fuzztime 30s --junit results/fuzz-junit.xml
+python3 -I tools/fuzz.py --seconds 240 --corpus results/corpus --crashes results/crashes --junit results/fuzz-junit.xml
 ```
 
 ## Fuzzing
@@ -154,9 +154,19 @@ cutting of input into lines. The seeds are the real log lines in `testdata/`. Ev
 answer twice and a finding that holds the invariants in `checkFinding`; the line cutter must give the input
 back. A crash is kept in `testdata/fuzz/<Target>/` and `go test` replays it from then on.
 
-- Every pull request: `tools/ci/fuzz.py` runs each target for 30 s (`ci.yml`, job `fuzz`).
-- Weekly and on demand: the same for 50 min each (`fuzz.yml`), on GitHub only.
-- The JUnit file says how long each target really ran. The corpus that the fuzzer grew is not kept between runs yet.
+- One entry point for every runner: `python3 -I tools/fuzz.py --seconds N --corpus DIR --crashes DIR --junit FILE`.
+  It divides N seconds among the targets, keeps the corpus of each in `DIR/<Target>/` (seeded from `testdata/fuzz`
+  when empty), replays the saved crashes first, writes a failing input to `CRASHES/<Target>/` and not into the
+  tree, and exits 0 only when nothing failed and each target ran at least 90 % of its share. The JUnit file has one
+  case per target with `seconds_requested`, `seconds_measured`, `execs` and `corpus_files`. Tests of the script:
+  `tools/tests/test_fuzz.py` (they run a real `go test -fuzz` on a small module made for the test).
+- Every pull request: the same script for 240 s in all (`ci.yml`, job `fuzz`), with no corpus kept.
+- Weekly and on demand: `fuzz.yml`, 18000 s on GitHub. This is temporary: the corpus is lost after each run there.
+  The long run is to move to Buildbot with the corpus on the worker's volume, and this schedule is removed after
+  the first run there has passed. Not run: on Buildbot.
+- The measured seconds are the fuzzer's own clock (the build is not counted); `execs` is read from its last
+  progress line, the only place where it reports it.
+- Found inputs and the grown corpus come back into `testdata/fuzz` by a pull request, never by a write token in a runner.
 
 The targets check properties of the output, not that the parsed values are right: the values are checked by the
 tests on the real logs. A differential target (a second implementation) does not exist.
