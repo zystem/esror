@@ -11,6 +11,7 @@ User-visible changes. The dates are the dates of the tags.
 - `tools/fuzz.py`: one entry point for fuzzing (`--seconds`, `--corpus`, `--crashes`, `--cache`, `--junit`), used by
   the pull request run and the long run.
 - `GOVERNANCE.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`.
+- A table of every flag in the README, with its default; a test fails when it differs from `esror -h`.
 
 ## 0.2.0 - 2026-12-19
 
