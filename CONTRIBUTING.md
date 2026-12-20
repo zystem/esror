@@ -22,6 +22,6 @@
 - **By you, before a pull request**: `go vet ./...` and `go test -race ./...`.
 - **Automatically**: on every pull request and every push to `main`, `.github/workflows/ci.yml` runs the tests with
   the race detector, the build, `golangci-lint`, the image and chart builds, a short fuzz run, a dry run of the
-  release and the tests of the scripts; `govulncheck.yml` runs on pull requests and on a schedule; `fuzz.yml` is the
+  release and the tests of the scripts; `go-checks.yml` (govulncheck and golangci-lint, the shared workflow of `zystem/ci`) runs on pull requests, on pushes and on a schedule; the short fuzz run on a pull request and `scorecard.yml` are shared workflows too; `fuzz.yml` is the
   long fuzz run; `scorecard.yml` runs the OpenSSF Scorecard. A release (a tag `v*`) runs the release workflow.
 - **A change of behaviour** adds or updates a test; a pull request without one is asked to add it.

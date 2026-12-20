@@ -1,0 +1,14 @@
+name: go-checks
+# govulncheck and golangci-lint: the shared workflow of zystem/ci. The linters are listed in .golangci.yml.
+# It also runs on a schedule, because new vulnerabilities are published without any change of the code.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "37 4 * * *"
+permissions:
+  contents: read
+jobs:
+  go-checks:
+    uses: zystem/ci/.github/workflows/go-checks.yml@cb5dca8982178801a4f1a679f706a5150badbf60 # v0.1.1

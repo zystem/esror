@@ -182,7 +182,7 @@ gotestsum --junitfile results/junit.xml -- -race ./...
 python3 -I tools/fuzz.py --seconds 240 --corpus results/corpus --crashes results/crashes --junit results/fuzz-junit.xml
 ```
 
-The linters are listed in `.golangci.yml` and run in CI on every pull request (job `golangci-lint`):
+The linters are listed in `.golangci.yml` and run in CI on every pull request (workflow `go-checks`, the shared workflow of `zystem/ci`):
 
 ```bash
 go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run ./...
