@@ -38,7 +38,8 @@ from pathlib import Path
 
 MIN_SHARE = 0.9
 EXECS = re.compile(r"execs: (\d+)")
-ELAPSED = re.compile(r"elapsed: (\d+)s")
+# Go prints a duration: "57s", "7m57s", "1h2m3s".
+ELAPSED = re.compile(r"elapsed: (?:(\d+)h)?(?:(\d+)m)?(\d+)s")
 
 
 def targets(root, env):
@@ -72,7 +73,10 @@ def last_execs(text):
 def last_elapsed(text, fallback):
     """The fuzzer's own clock from its last progress line (it leaves out the build); else the wall time."""
     found = ELAPSED.findall(text)
-    return float(found[-1]) if found else fallback
+    if not found:
+        return fallback
+    h, m, sec = found[-1]
+    return float(int(h or 0) * 3600 + int(m or 0) * 60 + int(sec))
 
 
 def files_of(folder):
