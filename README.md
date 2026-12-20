@@ -1,5 +1,8 @@
 # esror
 
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18431/badge)](https://www.bestpractices.dev/projects/18431)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/zystem/esror/badge)](https://securityscorecards.dev/viewer/?uri=github.com/zystem/esror)
+
 Reads the own logs of Filebeat, Fluent Bit, Vector, Logstash and Fluentd and tells you what they do not: documents dropped
 because of a mapping conflict (`failed to parse field [x] of type [y]`) or a field limit, events lost while the
 Elasticsearch disk is full, throttling (429), a lost connection. It exports Prometheus counters and sends a
@@ -160,6 +163,12 @@ own `gh attestation verify` passed. The manifests of `ghcr.io/zystem/esror:0.2.0
 `ghcr.io/zystem/charts/esror:0.2.0` were read without a login (HTTP 200). Not run: `gh attestation verify` by
 hand and a start of the image of the arm64 architecture. The 0.2.0 chart and image were installed in a cluster
 on the same day (see "Install in a cluster").
+
+## Documents
+
+- Understand: [architecture](docs/architecture.md), [assurance case](docs/assurance-case.md), [security requirements](docs/security-requirements.md).
+- Plan: [roadmap](docs/roadmap.md), [changelog](CHANGELOG.md).
+- Contribute: [CONTRIBUTING.md](CONTRIBUTING.md), [GOVERNANCE.md](GOVERNANCE.md), [SECURITY.md](SECURITY.md).
 
 ## Not done yet
 
