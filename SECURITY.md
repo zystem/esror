@@ -1,0 +1,48 @@
+# Security policy
+
+## Report a vulnerability
+
+Use GitHub's private report: <https://github.com/zystem/esror/security/advisories/new>
+(the "Security" tab, "Report a vulnerability"). Please do not open a public issue for a vulnerability.
+
+Say which version it is (`esror version` or the image tag), what you did, and what happened.
+You get an answer in 7 days. A fix is released as a new version, and the advisory names it.
+
+## Disclosure and publication
+
+A report is answered within 7 days. A fix for a vulnerability of medium severity or higher is released within
+60 days of the report (a critical one as soon as it can be made and tested); the reporter is asked to keep the
+report private until the fix is released. When it is released, a GitHub security advisory is published with the
+affected versions, the fixed version and the credit to the reporter (unless the reporter asks to stay unnamed).
+The advisories of the repository are the public record of the vulnerabilities that were found:
+<https://github.com/zystem/esror/security/advisories>. None has been reported so far.
+
+## What is in scope
+
+esror reads log files that other programs write, so its parsers read text it does not control (see
+"Fuzzing" in the README). A crash, a hang or a wrong finding that an attacker can cause with a crafted log line is
+a vulnerability. So is a leak of the webhook URL (a secret) or of a dropped event that `-include-sample` was not
+asked to send. The chart runs the pods as root with a read-only `hostPath` of `/var/log/pods`; that is documented
+in the README, and a way out of that limit is a vulnerability too.
+
+## Supported versions
+
+Only the latest release gets fixes: a version is supported from the day it is released until the next release is
+made, and then it gets no security updates any more. To be fixed, upgrade to the latest release (the chart
+`--version` and the image tag are the same number).
+
+## How findings are handled
+
+- **A vulnerability in a dependency** (found by hand, by Scorecard, by `govulncheck` or by a report): of critical
+  or high severity, it is fixed within 14 days (an update, or a change of the code that does not use the faulty
+  part); of medium severity, within 60 days. esror uses the Go standard library only, so the dependencies are the
+  Go toolchain and the base image. A release is **not** made while a known finding of medium severity or higher
+  in a dependency is unfixed.
+- **A finding of analysis** (`golangci-lint`, `govulncheck`, the race detector in the tests, fuzzing): any finding
+  is mended in the same pull request or the next one; a crash found by fuzzing is a fault, mended with a regression
+  test before the change is merged. No finding is switched off; a `//nolint` needs its reason written next to it.
+
+## Verify a release
+
+The archives, the image and the chart have a signed build provenance (GitHub artifact attestations, SLSA Build L2).
+How to check it is in the README, section "Releases".

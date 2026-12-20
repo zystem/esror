@@ -33,33 +33,53 @@ func waitFor(t *testing.T, c *collector, want string) {
 	t.Fatalf("lines = %q, want %q", c.all(), want)
 }
 
+func write(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func appendText(t *testing.T, f *os.File, text string) {
+	t.Helper()
+	if _, err := f.WriteString(text); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestFollow(t *testing.T) {
 	dir := t.TempDir()
 	old := filepath.Join(dir, "a.log")
-	os.WriteFile(old, []byte("old\n"), 0o644)
+	write(t, old, "old\n")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	c := &collector{}
 	go Follow(ctx, []string{filepath.Join(dir, "*.log")}, false, 5*time.Millisecond, c.add)
 	time.Sleep(50 * time.Millisecond)
 
-	f, _ := os.OpenFile(old, os.O_APPEND|os.O_WRONLY, 0o644)
-	f.WriteString("one\ntw")
+	f, err := os.OpenFile(old, os.O_APPEND|os.O_WRONLY, 0o644) //nolint:gosec // G304: a file of this test's own temporary folder
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	appendText(t, f, "one\ntw")
 	waitFor(t, c, "one") // "tw" is not a whole line yet
-	f.WriteString("o\n")
+	appendText(t, f, "o\n")
 	waitFor(t, c, "one,two")
 
-	os.WriteFile(filepath.Join(dir, "b.log"), []byte("new file\n"), 0o644) // appears later: read from its start
+	write(t, filepath.Join(dir, "b.log"), "new file\n") // appears later: read from its start
 	waitFor(t, c, "one,two,new file")
 
-	os.Remove(old) // rotation: a new file under the same name is read from its start
-	os.WriteFile(old, []byte("after\n"), 0o644)
+	if err := os.Remove(old); err != nil {
+		t.Fatal(err)
+	} // rotation: a new file under the same name is read from its start
+	write(t, old, "after\n")
 	waitFor(t, c, "one,two,new file,after")
 }
 
 func TestFollowFromStart(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "a.log"), []byte("x\ny\n"), 0o644)
+	write(t, filepath.Join(dir, "a.log"), "x\ny\n")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	c := &collector{}

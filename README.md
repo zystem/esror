@@ -156,6 +156,14 @@ gotestsum --junitfile results/junit.xml -- -race ./...
 python3 -I tools/fuzz.py --seconds 240 --corpus results/corpus --crashes results/crashes --junit results/fuzz-junit.xml
 ```
 
+The linters are listed in `.golangci.yml` and run in CI on every pull request (job `golangci-lint`):
+
+```bash
+go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run ./...
+```
+
+A finding is mended in the code; a `//nolint` needs its reason written next to it. Security reports: `SECURITY.md`.
+
 ## Fuzzing
 
 The parsers read text that esror does not control, so each has a fuzz target (`internal/shipperlog/fuzz_test.go`,
