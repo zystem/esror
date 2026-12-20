@@ -74,7 +74,16 @@ Elasticsearch refused because of a mapping conflict, sent by Fluent Bit, gave th
 `kind=dropped_event cause=mapping_conflict field=status field_type=long`. Two things found on the way: a node with
 no free CPU requests (the default is 20m) keeps the pod pending and blocks the rolling update (lower
 `resources.requests.cpu` or free the node); and the namespace needed the Pod Security label `privileged`.
-Not run in the cluster: Vector findings, `/metrics` read from a pod, the webhook, `serviceMonitor`.
+Run on 2026-12-19 in the same cluster: `helm upgrade` of that release to the published chart 0.2.0 (image
+`ghcr.io/zystem/esror:0.2.0`, pulled without a login), with sources for Vector, Fluent Bit, Logstash and
+Fluentd and a webhook receiver of the test (a small pod that prints each POST). One line that Elasticsearch refused
+was sent through each of Vector, Logstash and Fluentd; esror gave the finding
+`kind=dropped_event cause=mapping_conflict field=status field_type=long` for each of them, and the receiver got
+one message for each (with `includeSample=true`; the sample of Fluentd is the Ruby form of the record, the sample
+of Logstash is the action as Logstash printed it). `/metrics` and `/healthz` were read from a pod (the counter
+`esror_findings_total` had the label set of the finding). Not run in the cluster: Filebeat, Elastic Agent,
+the repeat summary of the webhook, a failing webhook, and `serviceMonitor` (the cluster has no Prometheus
+Operator CRDs; only `helm template` was run, and it renders the object).
 
 ## Run
 
@@ -132,7 +141,8 @@ Run on 2026-12-19: release v0.2.0 (adds the Logstash and Fluentd parsers). The j
 release has the two archives, `SHA256SUMS`, the chart `esror-0.2.0.tgz` and three attestation bundles. The job's
 own `gh attestation verify` passed. The manifests of `ghcr.io/zystem/esror:0.2.0` and
 `ghcr.io/zystem/charts/esror:0.2.0` were read without a login (HTTP 200). Not run: `gh attestation verify` by
-hand, an install of the 0.2.0 chart in a cluster, and a start of the image of the arm64 architecture.
+hand and a start of the image of the arm64 architecture. The 0.2.0 chart and image were installed in a cluster
+on the same day (see "Install in a cluster").
 
 ## Not done yet
 
