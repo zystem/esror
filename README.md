@@ -131,7 +131,7 @@ the event_data log.
 
 ## Releases
 
-A release is made by pushing a tag `vMAJOR.MINOR.PATCH` (`.github/workflows/release.yml`,
+A release is made by pushing a signed tag `vMAJOR.MINOR.PATCH` (`git tag -s`; how to check the signature is in `SECURITY.md`; workflow `.github/workflows/release.yml`,
 `tools/release/release.py`). The tag must equal `version` and `appVersion` in `charts/esror/Chart.yaml`.
 The job builds from a clean tree and publishes:
 
