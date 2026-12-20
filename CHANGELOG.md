@@ -1,0 +1,26 @@
+# Changelog
+
+User-visible changes. The dates are the dates of the tags.
+
+## Unreleased
+
+### Added
+- `SECURITY.md`: how to report a vulnerability, answer and fix times, scope, supported versions.
+- `golangci-lint` (v2.16.0) in CI as its own job; 22 findings of the first run were fixed in the code, none was
+  switched off.
+- `tools/fuzz.py`: one entry point for fuzzing (`--seconds`, `--corpus`, `--crashes`, `--cache`, `--junit`), used by
+  the pull request run and the long run.
+- `GOVERNANCE.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`.
+
+## 0.2.0 - 2026-12-19
+
+### Added
+- Parsers for Logstash and Fluentd logs, with the lines they were made from and a test stand manifest for each.
+- The README describes the install of the published chart and what was run in a cluster.
+
+## 0.1.0 - 2026-12-17
+
+First release: the parsers for Filebeat, Fluent Bit and Vector logs, Prometheus counters on `/metrics`, a webhook
+message for each new kind of problem, the container image `ghcr.io/zystem/esror`, the chart
+`oci://ghcr.io/zystem/charts/esror`, archives for linux amd64 and arm64 with `SHA256SUMS`, and signed build
+provenance of every file.
