@@ -11,6 +11,7 @@ User-visible changes. The dates are the dates of the tags.
 - `tools/fuzz.py`: one entry point for fuzzing (`--seconds`, `--corpus`, `--crashes`, `--cache`, `--junit`), used by
   the pull request run and the long run.
 - `GOVERNANCE.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`.
+- Release tags are signed with the maintainer's SSH key from the next release; the key and how to check it are in `SECURITY.md` and `docs/allowed_signers`.
 - A DCO sign-off check of every commit of a pull request (`DCO.md`, workflow `dco`).
 - `docs/`: architecture, roadmap, security requirements and assurance case; badges in the README.
 - A table of every flag in the README, with its default; a test fails when it differs from `esror -h`.

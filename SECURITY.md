@@ -46,3 +46,20 @@ made, and then it gets no security updates any more. To be fixed, upgrade to the
 
 The archives, the image and the chart have a signed build provenance (GitHub artifact attestations, SLSA Build L2).
 How to check it is in the README, section "Releases".
+
+### Signed tags
+
+Release tags are signed with the maintainer's SSH key (`git tag -s`), from the first release made after 0.2.0; the tags
+`v0.1.0` and `v0.2.0` are not signed. The public key is in [docs/allowed_signers](docs/allowed_signers) (key type
+ed25519, fingerprint `SHA256:lW4afK66UsIcTD4xXiwz2vutEsLvEYqYk+pTx+MuPHo`) and in the maintainer's GitHub account
+(as a signing key, so that GitHub shows "Verified" on the tag). To check one yourself:
+
+```bash
+git clone https://github.com/zystem/esror && cd esror
+git -c gpg.ssh.allowedSignersFile=docs/allowed_signers tag -v vX.Y.Z
+```
+
+The output must say `Good "git" signature` and show the fingerprint above. Compare the fingerprint with the one on the
+maintainer's GitHub profile, since the file in the repository is only as trustworthy as the repository. A change of
+the key is announced in the release notes and made in a commit that the previous key signed. The release workflow does
+not check the signature of the tag yet (not run: whether `actions/checkout` keeps the tag object of a tag push).
