@@ -170,6 +170,8 @@ back. A crash is kept in `testdata/fuzz/<Target>/` and `go test` replays it from
   tree, and exits 0 only when nothing failed and each target ran at least 90 % of its share. The JUnit file has one
   case per target with `seconds_requested`, `seconds_measured`, `execs` and `corpus_files`. Tests of the script:
   `tools/tests/test_fuzz.py` (they run a real `go test -fuzz` on a small module made for the test).
+- `--cache DIR` (optional) is the runner's folder for the Go build and module caches (`DIR/gocache`, `DIR/gomod`); it may be
+  wiped at any time and only makes the next run slower. Without it the Go cache is a temporary folder of the run.
 - Every pull request: the same script for 240 s in all (`ci.yml`, job `fuzz`), with no corpus kept.
 - Weekly and on demand: `fuzz.yml`, 18000 s on GitHub. This is temporary: the corpus is lost after each run there.
   The long run is to move to Buildbot with the corpus on the worker's volume, and this schedule is removed after
