@@ -137,5 +137,19 @@ class RealRun(unittest.TestCase):
         self.assertFalse((self.dir / "m" / "testdata").exists(), "the replayed crash was removed again")
 
 
+    def test_cache_flag(self):
+        """With --cache the Go caches live there, and the corpus folder holds the corpus only."""
+        out = self.dir / "out"
+        res = subprocess.run([sys.executable, "-I", str(self.dir / "tools" / "fuzz.py"), "--seconds", "10",
+                              "--corpus", str(out / "corpus"), "--crashes", str(out / "crashes"),
+                              "--cache", str(out / "cache"), "--junit", str(out / "j.xml")],
+                             capture_output=True, text=True)
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)  # FuzzBoom still fails
+        self.assertEqual(sorted(p.name for p in (out / "cache").iterdir()), ["gocache", "gomod"])
+        self.assertGreater(len(list((out / "cache" / "gocache").iterdir())), 0)
+        self.assertEqual(sorted(p.name for p in (out / "corpus").iterdir()), ["FuzzBoom", "FuzzFine"])
+        self.assertTrue(any((out / "cache" / "gocache" / "fuzz").rglob("FuzzFine")), "the fuzz corpus is in GOCACHE")
+
+
 if __name__ == "__main__":
     unittest.main()

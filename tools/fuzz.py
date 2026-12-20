@@ -1,13 +1,17 @@
 """The one entry point for fuzzing: every runner (GitHub on a pull request, Buildbot, later CiNim) calls this.
 
-    python3 -I tools/fuzz.py --seconds N --corpus DIR --crashes DIR --junit FILE
+    python3 -I tools/fuzz.py --seconds N --corpus DIR --crashes DIR [--cache DIR] --junit FILE
 
 What it does (Go: `go test -fuzz` for each FuzzXxx, the Go version is the one in go.mod):
 - finds the targets with `go test -list`, and divides N seconds among them equally;
 - DIR/<Target>/ is the corpus of a target and outlives the run. When it is empty, the seed corpus of the
-  repository (<package>/testdata/fuzz/<Target>/) is copied in. DIR holds the corpus only, never a build cache:
-  the Go cache is a temporary folder of the run (removed at the end), the corpus of a target is copied into its
-  fuzz folder ($GOCACHE/fuzz/<package>/<Target>) before the run and back after it. Go's fuzzer keeps only inputs that reach new
+  repository (<package>/testdata/fuzz/<Target>/) is copied in. DIR holds the corpus only, never a build cache;
+  the corpus of a target is copied into its fuzz folder ($GOCACHE/fuzz/<package>/<Target>) before the run and
+  back after it;
+- --cache DIR (the runner's folder, it outlives the run but may be wiped at any time): GOCACHE is DIR/gocache and
+  GOMODCACHE is DIR/gomod, so the build is not cold in every run. Without --cache, GOCACHE is a temporary folder
+  removed at the end (the short run on a pull request). Modules are fetched by their pinned versions
+  (`go mod download`, only when go.sum exists) before the fuzzing; during it GOPROXY=off; Go's fuzzer keeps only inputs that reach new
   code, so there is no separate merge step (libFuzzer's -merge=1 has no Go counterpart);
 - the crashes already saved in CRASHES/<Target>/ are replayed first, as regression tests; a crash that
   is found now is moved out of the repository's testdata into CRASHES/<Target>/, so the tree stays clean;
@@ -15,7 +19,7 @@ What it does (Go: `go test -fuzz` for each FuzzXxx, the Go version is the one in
   execs and corpus_files. A crash is a failure; a target that did not run is an error;
 - exit 0 only when no target failed and each one ran at least 90 % of its seconds.
 
-No network (GOPROXY=off: the Go version of go.mod must be there already), no token. Nothing is kept outside DIR, CRASHES and FILE
+No network while fuzzing (GOPROXY=off: the Go version of go.mod must be there already), no token. Nothing is kept outside DIR, CRASHES and FILE
 (the temporary Go cache is removed at the end). `execs` and the measured seconds are read from the last progress line of the Go fuzzer
 (`elapsed: Ns, execs: N`, the only place where it reports them; the build is not counted). 0 execs
 means that no such line was printed, and then the wall time of the run is the measured time.
@@ -37,9 +41,11 @@ EXECS = re.compile(r"execs: (\d+)")
 ELAPSED = re.compile(r"elapsed: (\d+)s")
 
 
-def targets(root):
-    out = subprocess.run(["go", "test", "-list", "^Fuzz", "./..."], check=True, capture_output=True, text=True,
-                         cwd=root).stdout
+def targets(root, env):
+    res = subprocess.run(["go", "test", "-list", "^Fuzz", "./..."], capture_output=True, text=True, cwd=root, env=env)
+    if res.returncode != 0:
+        raise SystemExit(f"FAIL: go test -list failed:\n{res.stdout}{res.stderr}")
+    out = res.stdout
     found, pending = [], []
     for line in out.splitlines():
         if line.startswith("Fuzz"):
@@ -176,6 +182,7 @@ def main(argv=None):
     ap.add_argument("--seconds", type=int, required=True, help="seconds for all targets together")
     ap.add_argument("--corpus", required=True, help="folder that outlives the run: DIR/<Target>/")
     ap.add_argument("--crashes", required=True, help="folder for the failing inputs: DIR/<Target>/")
+    ap.add_argument("--cache", help="a folder that outlives the run but may be wiped: the Go build and module caches")
     ap.add_argument("--junit", required=True, help="the result as JUnit XML")
     args = ap.parse_args(argv)
 
@@ -184,16 +191,27 @@ def main(argv=None):
     corpus.mkdir(parents=True, exist_ok=True)
     crashes.mkdir(parents=True, exist_ok=True)
 
-    found = targets(root)
-    if not found:
-        print("FAIL: no fuzz targets found", file=sys.stderr)
-        return 1
-    plan = divide(args.seconds, len(found))
     suite = ET.Element("testsuite", name="fuzz")
     failures = 0
-    with tempfile.TemporaryDirectory(prefix="fuzz-gocache-") as tmp:  # the build cache is not part of the corpus
-        gocache = Path(tmp)
-        env = dict(os.environ, GOCACHE=str(gocache), GOPROXY="off", GOFLAGS="-mod=readonly")
+    with tempfile.TemporaryDirectory(prefix="fuzz-gocache-") as tmp:  # used only without --cache
+        if args.cache:
+            gocache = Path(args.cache).resolve() / "gocache"
+            gomod = Path(args.cache).resolve() / "gomod"
+            gocache.mkdir(parents=True, exist_ok=True)
+            gomod.mkdir(parents=True, exist_ok=True)
+        else:
+            gocache, gomod = Path(tmp), None
+        env = dict(os.environ, GOCACHE=str(gocache), GOFLAGS="-mod=readonly")
+        if gomod:
+            env["GOMODCACHE"] = str(gomod)
+        if (root / "go.sum").is_file():  # the pinned versions are fetched now, never during the fuzzing
+            subprocess.run(["go", "mod", "download"], check=True, cwd=root, env=env)
+        env["GOPROXY"] = "off"
+        found = targets(root, env)
+        if not found:
+            print("FAIL: no fuzz targets found", file=sys.stderr)
+            return 1
+        plan = divide(args.seconds, len(found))
         for (pkg, name), wanted in zip(found, plan):
             took, execs, nfiles, problem, kind = run_target(root, env, pkg, name, wanted, corpus, crashes, gocache)
             result_case(suite, pkg, name, wanted, took, execs, nfiles, problem, kind or "failure")
