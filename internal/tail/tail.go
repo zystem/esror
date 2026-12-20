@@ -71,11 +71,11 @@ func scan(patterns []string) []string {
 
 // readFrom reads whole lines from offset and returns the new offset, after the last newline.
 func readFrom(path string, offset int64, fn func([]byte)) int64 {
-	fh, err := os.Open(path)
+	fh, err := os.Open(path) //nolint:gosec // G304: the path comes from the operator's -file patterns; reading it is the job
 	if err != nil {
 		return offset
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }() // read only
 	if _, err := fh.Seek(offset, io.SeekStart); err != nil {
 		return offset
 	}

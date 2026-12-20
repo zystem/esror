@@ -93,8 +93,8 @@ func (r *Registry) WriteText(w io.Writer) {
 		}
 		if !seen[name] {
 			seen[name] = true
-			fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s counter\n", name, help[name], name)
+			_, _ = fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s counter\n", name, help[name], name)
 		}
-		fmt.Fprintf(w, "%s %d\n", k, vals[k])
+		_, _ = fmt.Fprintf(w, "%s %d\n", k, vals[k])
 	}
 }

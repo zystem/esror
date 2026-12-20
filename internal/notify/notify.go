@@ -150,7 +150,7 @@ func (n *Notifier) post(ctx context.Context, m message) {
 		n.fail(err)
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }() // the answer was read (or not needed); a failed close changes nothing
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
 	if resp.StatusCode/100 != 2 {
 		n.fail(fmt.Errorf("webhook answered %d", resp.StatusCode))

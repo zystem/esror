@@ -95,9 +95,9 @@ func main() {
 			return
 		}
 		if f.Kind == shipperlog.KindDropSummary {
-			m.Add("esror_shipper_dropped_summary_events_total", uint64(f.Count), "shipper", f.Shipper)
+			m.Add("esror_shipper_dropped_summary_events_total", count(f.Count), "shipper", f.Shipper)
 		} else {
-			m.Add("esror_findings_total", uint64(f.Count), "shipper", f.Shipper, "kind", string(f.Kind),
+			m.Add("esror_findings_total", count(f.Count), "shipper", f.Shipper, "kind", string(f.Kind),
 				"cause", string(f.Cause), "error_type", f.ErrorType, "field", f.Field, "field_type", f.FieldType)
 			log.Warn("finding", "shipper", f.Shipper, "kind", f.Kind, "cause", f.Cause, "error_type", f.ErrorType,
 				"field", f.Field, "field_type", f.FieldType, "status", f.Status)
@@ -109,7 +109,9 @@ func main() {
 
 	if *listen != "" {
 		mux := http.NewServeMux()
-		mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintln(w, "ok") })
+		mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = fmt.Fprintln(w, "ok") // a failed write to the client cannot be reported to the client
+		})
 		mux.HandleFunc("/metrics", func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 			m.WriteText(w)
@@ -200,9 +202,17 @@ func looksLikeShipper(spec string) bool {
 	return i > 0 && !strings.ContainsAny(spec[:i], "/.*?[")
 }
 
+// count turns a finding's event count into a counter increment; a negative count adds nothing.
+func count(n int) uint64 {
+	if n < 0 {
+		return 0
+	}
+	return uint64(n)
+}
+
 func webhookURL(file string) (string, error) {
 	if file != "" {
-		b, err := os.ReadFile(file)
+		b, err := os.ReadFile(file) //nolint:gosec // G304: the operator names this file with a flag; reading it is the job
 		if err != nil {
 			return "", err
 		}

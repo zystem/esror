@@ -11,7 +11,7 @@ import (
 func seed(f *testing.F, files ...string) {
 	f.Helper()
 	for _, name := range files {
-		fh, err := os.Open("testdata/" + name)
+		fh, err := os.Open("testdata/" + name) //nolint:gosec // G304: a file name of this package's own test data
 		if err != nil {
 			f.Fatal(err)
 		}
@@ -20,7 +20,7 @@ func seed(f *testing.F, files ...string) {
 		for sc.Scan() {
 			f.Add(append([]byte(nil), sc.Bytes()...))
 		}
-		fh.Close()
+		_ = fh.Close() // read only
 	}
 	f.Add([]byte(""))
 	f.Add([]byte("{"))

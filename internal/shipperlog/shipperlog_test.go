@@ -15,11 +15,11 @@ func parseFile(t *testing.T, shipper, path string) []Finding {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fh, err := os.Open(path)
+	fh, err := os.Open(path) //nolint:gosec // G304: a path of this package's own test data
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }() // read only
 	var out []Finding
 	sc := bufio.NewScanner(fh)
 	sc.Buffer(make([]byte, 1<<20), 1<<20)

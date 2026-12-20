@@ -24,7 +24,9 @@ func newHook(t *testing.T, status int) (*hook, string) {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		var m message
-		json.Unmarshal(b, &m)
+		if err := json.Unmarshal(b, &m); err != nil {
+			t.Errorf("webhook body is not JSON: %v", err)
+		}
 		h.mu.Lock()
 		h.msgs = append(h.msgs, m)
 		h.mu.Unlock()
