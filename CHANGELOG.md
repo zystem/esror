@@ -4,6 +4,9 @@ User-visible changes. The dates are the dates of the tags.
 
 ## Unreleased
 
+### Fixed
+- `tools/fuzz.py` read the fuzzer's "elapsed: 7m57s" as 57 seconds (it dropped the minutes and hours), so every run longer than a minute failed the 90 % rule. Found by the first long run on Buildbot on 2026-12-20 (8 targets, 450 s each, all measured as 57 s). A test now reads `7m57s`, `1h2m3s`, `5m0s` and `0s`. Run: `tools/tests` (8 tests). Not run: a long run after the fix.
+
 ### Added
 - `SECURITY.md`: how to report a vulnerability, answer and fix times, scope, supported versions.
 - `golangci-lint` (v2.16.0) in CI as its own job; 22 findings of the first run were fixed in the code, none was

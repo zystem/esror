@@ -28,6 +28,14 @@ class Helpers(unittest.TestCase):
               "fuzz: elapsed: 6s, execs: 2500 (500/sec), new interesting: 6 (total: 10)\nPASS\n"
         self.assertEqual(fuzz.last_execs(out), 2500)
         self.assertEqual(fuzz.last_elapsed(out, 99.0), 6.0)
+
+    def test_elapsed_with_minutes_and_hours(self):
+        # Go prints a duration: a run of 7m57s must not be read as 57 s (seen on Buildbot, 2026-12-20)
+        for text, want in (("fuzz: elapsed: 7m57s, execs: 1 (1/sec)", 477.0),
+                           ("fuzz: elapsed: 1h2m3s, execs: 1 (1/sec)", 3723.0),
+                           ("fuzz: elapsed: 5m0s, execs: 1 (1/sec)", 300.0),
+                           ("fuzz: elapsed: 0s, execs: 1 (1/sec)", 0.0)):
+            self.assertEqual(fuzz.last_elapsed(text, 99.0), want, text)
         self.assertEqual(fuzz.last_execs("no progress"), 0)
         self.assertEqual(fuzz.last_elapsed("no progress", 7.5), 7.5)
 
