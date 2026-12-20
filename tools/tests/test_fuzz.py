@@ -126,6 +126,8 @@ class RealRun(unittest.TestCase):
         self.assertEqual(len(crashes), 1)
         self.assertFalse((self.dir / "m" / "testdata").exists(), "the crash must not stay in the tree")
         self.assertGreater(len(list((self.dir / "out" / "corpus" / "FuzzFine").iterdir())), 0)
+        # the corpus folder holds the corpus of the targets only, never a build cache
+        self.assertEqual(sorted(p.name for p in (self.dir / "out" / "corpus").iterdir()), ["FuzzBoom", "FuzzFine"])
         # the second run replays the saved crash first and fails on it at once, without fuzzing
         res = self.run_fuzz(20)
         self.assertEqual(res.returncode, 1)

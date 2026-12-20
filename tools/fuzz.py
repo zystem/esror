@@ -5,8 +5,9 @@
 What it does (Go: `go test -fuzz` for each FuzzXxx, the Go version is the one in go.mod):
 - finds the targets with `go test -list`, and divides N seconds among them equally;
 - DIR/<Target>/ is the corpus of a target and outlives the run. When it is empty, the seed corpus of the
-  repository (<package>/testdata/fuzz/<Target>/) is copied in. The fuzzer's cache is DIR/.gocache and the
-  corpus is copied into it before the run and back after it. Go's fuzzer keeps only inputs that reach new
+  repository (<package>/testdata/fuzz/<Target>/) is copied in. DIR holds the corpus only, never a build cache:
+  the Go cache is a temporary folder of the run (removed at the end), the corpus of a target is copied into its
+  fuzz folder ($GOCACHE/fuzz/<package>/<Target>) before the run and back after it. Go's fuzzer keeps only inputs that reach new
   code, so there is no separate merge step (libFuzzer's -merge=1 has no Go counterpart);
 - the crashes already saved in CRASHES/<Target>/ are replayed first, as regression tests; a crash that
   is found now is moved out of the repository's testdata into CRASHES/<Target>/, so the tree stays clean;
@@ -14,8 +15,8 @@ What it does (Go: `go test -fuzz` for each FuzzXxx, the Go version is the one in
   execs and corpus_files. A crash is a failure; a target that did not run is an error;
 - exit 0 only when no target failed and each one ran at least 90 % of its seconds.
 
-No network (GOPROXY=off: the Go version of go.mod must be there already), no token. Nothing is written outside DIR, CRASHES and FILE
-(and the build cache under DIR/.gocache). `execs` and the measured seconds are read from the last progress line of the Go fuzzer
+No network (GOPROXY=off: the Go version of go.mod must be there already), no token. Nothing is kept outside DIR, CRASHES and FILE
+(the temporary Go cache is removed at the end). `execs` and the measured seconds are read from the last progress line of the Go fuzzer
 (`elapsed: Ns, execs: N`, the only place where it reports them; the build is not counted). 0 execs
 means that no such line was printed, and then the wall time of the run is the measured time.
 The check of vm.mmap_rnd_bits is not here: it is for AddressSanitizer builds and Go fuzzing has none.
@@ -26,6 +27,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -181,7 +183,6 @@ def main(argv=None):
     corpus, crashes = Path(args.corpus).resolve(), Path(args.crashes).resolve()
     corpus.mkdir(parents=True, exist_ok=True)
     crashes.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, GOCACHE=str(corpus / ".gocache"), GOPROXY="off", GOFLAGS="-mod=readonly")
 
     found = targets(root)
     if not found:
@@ -190,13 +191,16 @@ def main(argv=None):
     plan = divide(args.seconds, len(found))
     suite = ET.Element("testsuite", name="fuzz")
     failures = 0
-    for (pkg, name), wanted in zip(found, plan):
-        took, execs, nfiles, problem, kind = run_target(root, env, pkg, name, wanted, corpus, crashes, corpus / ".gocache")
-        result_case(suite, pkg, name, wanted, took, execs, nfiles, problem, kind or "failure")
-        failures += problem is not None
-        print(f"{name}: {'ok' if problem is None else 'FAIL'} {took:.1f}s of {wanted}s, execs={execs}, corpus={nfiles}")
-        if problem:
-            print(problem, file=sys.stderr)
+    with tempfile.TemporaryDirectory(prefix="fuzz-gocache-") as tmp:  # the build cache is not part of the corpus
+        gocache = Path(tmp)
+        env = dict(os.environ, GOCACHE=str(gocache), GOPROXY="off", GOFLAGS="-mod=readonly")
+        for (pkg, name), wanted in zip(found, plan):
+            took, execs, nfiles, problem, kind = run_target(root, env, pkg, name, wanted, corpus, crashes, gocache)
+            result_case(suite, pkg, name, wanted, took, execs, nfiles, problem, kind or "failure")
+            failures += problem is not None
+            print(f"{name}: {'ok' if problem is None else 'FAIL'} {took:.1f}s of {wanted}s, execs={execs}, corpus={nfiles}")
+            if problem:
+                print(problem, file=sys.stderr)
     suite.set("tests", str(len(found)))
     suite.set("failures", str(failures))
     suite.set("errors", "0")
