@@ -33,7 +33,8 @@ jobs:
     uses: zystem/ci/.github/workflows/fuzz-pr-go.yml@cb5dca8982178801a4f1a679f706a5150badbf60 # v0.1.1
     with:
       seconds: 240
-      cache: true
+      # zystem/ci v0.1.1 fails on the cache key when a repository has no go.sum (a known bug, fixed in v0.1.2); a cold cache only makes the run slower
+      cache: false
   image:
     runs-on: ubuntu-24.04
     steps:
