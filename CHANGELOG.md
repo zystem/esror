@@ -7,6 +7,9 @@ User-visible changes. The dates are the dates of the tags.
 ### Fixed
 - `tools/fuzz.py` read the fuzzer's "elapsed: 7m57s" as 57 seconds (it dropped the minutes and hours), so every run longer than a minute failed the 90 % rule. Found by the first long run on Buildbot on 2026-12-20 (8 targets, 450 s each, all measured as 57 s). A test now reads `7m57s`, `1h2m3s`, `5m0s` and `0s`. Run: `tools/tests` (8 tests). Not run: a long run after the fix.
 
+### Changed
+- Scorecard, govulncheck and golangci-lint (`go-checks`) and the short fuzz run of a pull request are now the shared workflows of `zystem/ci` v0.1.1, called by commit hash; the long fuzz run (`fuzz.yml`) and the release stay as they were. The names of the checks changed (`go-checks / govulncheck`, `go-checks / golangci-lint`, `fuzz / tools/fuzz.py`), and the branch protection of `main` must name them.
+
 ### Added
 - `docs/webhook.md` (the fields of the webhook message), `docs/dependencies.md` and `docs/secrets.md`.
 - `SECURITY.md`: how to report a vulnerability, answer and fix times, scope, supported versions.
