@@ -44,8 +44,10 @@ made, and then it gets no security updates any more. To be fixed, upgrade to the
 
 ## Verify a release
 
-The archives, the image and the chart have a signed build provenance (GitHub artifact attestations, SLSA Build L2).
-How to check it is in the README, section "Releases".
+The archives, the image and the chart have a signed build provenance (GitHub artifact attestations, SLSA Build L2),
+`SHA256SUMS` is signed with cosign, and a release made after 0.2.0 has an SPDX SBOM. The signer is the shared
+workflow `zystem/ci/.github/workflows/release-program.yml`. How to check it, and how to check 0.1.0 and 0.2.0
+(signed by the earlier workflow of this repository), is in the README, section "Releases".
 
 ### Signed tags
 

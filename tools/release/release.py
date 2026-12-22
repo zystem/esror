@@ -1,14 +1,13 @@
-"""Build and publish a release of esror.
+"""Build the files of a release of esror.
 
-  release.py build  --dist DIR [--tag vX.Y.Z] [--dry-run]
-  release.py finish --dist DIR --tag vX.Y.Z --bundle-files FILE --bundle-image FILE --bundle-chart FILE
-                    --image-digest sha256:... --chart-digest sha256:...
+  release.py build --dist DIR [--tag vX.Y.Z] [--dry-run]
 
 `build` checks that the tree is clean and that the tag, Chart.yaml version and appVersion agree; builds the
 archives for linux/amd64 and linux/arm64 with the one command line that every build of esror uses; builds
 the image for both architectures and checks that the program in it is, byte for byte, the program in the
-archive; and (without --dry-run) pushes the image and the chart to ghcr.io. `finish` verifies the signed
-provenance of every file and of the image and the chart, and creates the GitHub release.
+archive; and (without --dry-run) pushes the image and the chart to ghcr.io. The signing (provenance, SBOM,
+SHA256SUMS, cosign) and the GitHub release are made by the shared workflow release-program.yml of zystem/ci,
+which the release workflow calls after this step.
 
 Secrets are read from the environment (GH_TOKEN, GITHUB_ACTOR) and given to docker and helm on standard
 input, never as an argument. Everything is written to --dist, which must be outside the tree.
@@ -26,10 +25,8 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-REPO = "zystem/esror"
 IMAGE = "ghcr.io/zystem/esror"
 CHART_REPO = "oci://ghcr.io/zystem/charts"
-CHART_REF = "ghcr.io/zystem/charts/esror"
 ARCHES = ("amd64", "arm64")
 BUILDKIT = "moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c"
 SEMVER = re.compile(r"^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$")
@@ -74,6 +71,11 @@ def chart_versions(chart_yaml: str) -> tuple[str, str]:
     if not v or not a:
         raise Fail("Chart.yaml has no version or appVersion")
     return v.group(1), a.group(1)
+
+
+def has_changelog_section(changelog: str, version: str) -> bool:
+    """True when CHANGELOG.md has a section "## <version>" (the shared release workflow takes the notes from it)."""
+    return re.search(rf"^##\s+\[?v?{re.escape(version)}\]?(\s|$)", changelog, re.M) is not None
 
 
 def check_tree():
@@ -128,6 +130,9 @@ def cmd_build(a) -> int:
     if chart_v != version or chart_app != version:
         raise Fail(f"tag says {version}, Chart.yaml says version {chart_v} and appVersion {chart_app}: change Chart.yaml first")
 
+    if not a.dry_run and not has_changelog_section(Path("CHANGELOG.md").read_text(), version):
+        raise Fail(f"CHANGELOG.md has no section '## {version} - date': the release notes come from it")
+
     commit = run(["git", "rev-parse", "HEAD"]).strip()
     mtime = int(run(["git", "show", "-s", "--format=%ct", "HEAD"]).strip())
     license_ = Path("LICENSE").read_bytes()
@@ -177,49 +182,12 @@ def cmd_build(a) -> int:
         chart_digest = push_digest(out)
 
     files = sorted(p for p in dist.iterdir() if p.suffix in (".gz", ".tgz"))
-    (dist / "SHA256SUMS").write_text("".join(f"{sha256(p)}  {p.name}\n" for p in files))
     print("dist:", [p.name for p in files])
 
     gh_out = os.environ.get("GITHUB_OUTPUT")
     if gh_out:
         with open(gh_out, "a") as fh:
             fh.write(f"version={version}\nimage_digest={image_digest}\nchart_digest={chart_digest}\n")
-    return 0
-
-
-def gh_verify(subject: str):
-    run(["gh", "attestation", "verify", subject, "--repo", REPO,
-         "--signer-workflow", f"{REPO}/.github/workflows/release.yml"])
-    print("verified:", subject)
-
-
-def cmd_finish(a) -> int:
-    version = version_of(a.tag)
-    dist = Path(a.dist)
-    for digest in (a.image_digest, a.chart_digest):
-        if not DIGEST.match(digest):
-            raise Fail(f"bad digest {digest!r}")
-    for src, name in ((a.bundle_files, "files"), (a.bundle_image, "image"), (a.bundle_chart, "chart")):
-        (dist / f"esror_{version}_{name}.intoto.jsonl").write_bytes(Path(src).read_bytes())
-
-    files = sorted(p for p in dist.iterdir() if p.suffix in (".gz", ".tgz"))
-    for p in files:
-        gh_verify(str(p))
-    gh_verify(f"oci://{IMAGE}@{a.image_digest}")
-    gh_verify(f"oci://{CHART_REF}@{a.chart_digest}")
-
-    notes = dist / "NOTES.md"
-    notes.write_text(
-        f"esror {version}\n\n"
-        f"Image: `{IMAGE}@{a.image_digest}`\nChart: `{CHART_REF}@{a.chart_digest}` (`helm install esror oci://{CHART_REF} --version {version}`)\n\n"
-        "Verify a file or the image (signed build provenance, SLSA Build L2; L3 is not claimed):\n\n"
-        f"```\ngh attestation verify esror_{version}_linux_amd64.tar.gz --repo {REPO}\n"
-        f"gh attestation verify oci://{IMAGE}@{a.image_digest} --repo {REPO}\n```\n\n"
-        "SHA-256 of the files is in `SHA256SUMS`. The program in the image is, byte for byte, the program in the archive of the same architecture.\n")
-    assets = [str(p) for p in sorted(dist.iterdir()) if p.name != "NOTES.md"]
-    run(["gh", "release", "create", a.tag, *assets, "--repo", REPO, "--verify-tag",
-         "--title", f"esror {version}", "--notes-file", str(notes)])
-    print("release created:", a.tag)
     return 0
 
 
@@ -230,12 +198,9 @@ def main(argv) -> int:
     b.add_argument("--dist", required=True)
     b.add_argument("--tag")
     b.add_argument("--dry-run", action="store_true")
-    f = sub.add_parser("finish")
-    for name in ("dist", "tag", "bundle-files", "bundle-image", "bundle-chart", "image-digest", "chart-digest"):
-        f.add_argument(f"--{name}", required=True)
     a = ap.parse_args(argv[1:])
     try:
-        return {"build": cmd_build, "finish": cmd_finish}[a.cmd](a)
+        return {"build": cmd_build}[a.cmd](a)
     except Fail as err:
         print(f"FAIL: {err}", file=sys.stderr)
         return 1

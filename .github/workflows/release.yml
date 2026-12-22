@@ -1,56 +1,57 @@
 name: release
-# Push a tag vMAJOR.MINOR.PATCH. The tag must match version and appVersion in charts/esror/Chart.yaml.
+# Push a tag vMAJOR.MINOR.PATCH. The tag must match version and appVersion in charts/esror/Chart.yaml, and
+# CHANGELOG.md must have a section "## MAJOR.MINOR.PATCH - date": the notes of the release come from it.
+# Job `build` builds the archives, the image and the chart and pushes the image and the chart; the shared
+# workflow release-program.yml of zystem/ci then signs them (build provenance of every file, an SPDX SBOM,
+# SHA256SUMS signed with cosign, cosign and provenance of the image and the chart), verifies all of it and
+# makes the GitHub release.
 on:
   push:
     tags: ["v*"]
 permissions:
   contents: read
+
 jobs:
-  release:
+  build:
     runs-on: ubuntu-24.04
-    # Only this job can write; the rights are the least that publishing and signing need.
+    timeout-minutes: 45
     permissions:
-      contents: write       # create the release
+      contents: read
       packages: write       # push the image and the chart to ghcr.io
-      id-token: write       # sign the provenance
-      attestations: write   # store the provenance
+    outputs:
+      image_digest: ${{ steps.build.outputs.image_digest }}
+      chart_digest: ${{ steps.build.outputs.chart_digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: {go-version-file: go.mod}
-      # Checks the tree and the version, builds, compares the image with the archives, pushes.
+      # Checks the tree, the version and CHANGELOG.md, builds, compares the image with the archives, pushes.
       - id: build
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 -I tools/release/release.py build --dist "$RUNNER_TEMP/dist" --tag "$GITHUB_REF_NAME"
-      - id: attest_files
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          subject-path: |
+          name: dist
+          path: |
             ${{ runner.temp }}/dist/*.tar.gz
             ${{ runner.temp }}/dist/*.tgz
-      - id: attest_image
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-name: ghcr.io/zystem/esror
-          subject-digest: ${{ steps.build.outputs.image_digest }}
-          push-to-registry: true
-      - id: attest_chart
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-name: ghcr.io/zystem/charts/esror
-          subject-digest: ${{ steps.build.outputs.chart_digest }}
-          push-to-registry: true
-      # Verifies every file, the image and the chart with `gh attestation verify`, then makes the release.
-      - env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BUNDLE_FILES: ${{ steps.attest_files.outputs.bundle-path }}
-          BUNDLE_IMAGE: ${{ steps.attest_image.outputs.bundle-path }}
-          BUNDLE_CHART: ${{ steps.attest_chart.outputs.bundle-path }}
-          IMAGE_DIGEST: ${{ steps.build.outputs.image_digest }}
-          CHART_DIGEST: ${{ steps.build.outputs.chart_digest }}
-        run: >-
-          python3 -I tools/release/release.py finish --dist "$RUNNER_TEMP/dist" --tag "$GITHUB_REF_NAME"
-          --bundle-files "$BUNDLE_FILES" --bundle-image "$BUNDLE_IMAGE" --bundle-chart "$BUNDLE_CHART"
-          --image-digest "$IMAGE_DIGEST" --chart-digest "$CHART_DIGEST"
+          if-no-files-found: error
+
+  release:
+    needs: build
+    permissions:
+      contents: write       # the release
+      id-token: write       # keyless signing
+      attestations: write   # the attestations
+      packages: write       # sign the image and the chart (GitHub checks this statically)
+    uses: zystem/ci/.github/workflows/release-program.yml@cb5dca8982178801a4f1a679f706a5150badbf60 # v0.1.1
+    with:
+      artifact: dist
+      files: |
+        esror_*_linux_*.tar.gz
+        esror-*.tgz
+      images: |
+        ghcr.io/zystem/esror@${{ needs.build.outputs.image_digest }}
+        ghcr.io/zystem/charts/esror@${{ needs.build.outputs.chart_digest }}
