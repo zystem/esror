@@ -132,23 +132,32 @@ the event_data log.
 ## Releases
 
 A release is made by pushing a signed tag `vMAJOR.MINOR.PATCH` (`git tag -s`; how to check the signature is in `SECURITY.md`; workflow `.github/workflows/release.yml`,
-`tools/release/release.py`). The tag must equal `version` and `appVersion` in `charts/esror/Chart.yaml`.
-The job builds from a clean tree and publishes:
+`tools/release/release.py`). The tag must equal `version` and `appVersion` in `charts/esror/Chart.yaml`, and
+`CHANGELOG.md` must have a section `## <version> - <date>`: the notes of the release come from it.
+The job builds from a clean tree, then the shared workflow `release-program.yml` of `zystem/ci` signs and publishes:
 
-- `esror_<version>_linux_{amd64,arm64}.tar.gz` and `SHA256SUMS` as release assets (the archives are repeatable:
-  the same source gives the same bytes);
+- `esror_<version>_linux_{amd64,arm64}.tar.gz` as release assets (the archives are repeatable:
+  the same source gives the same bytes), and `SHA256SUMS` signed with cosign (`SHA256SUMS.sigstore.json`);
 - the image `ghcr.io/zystem/esror:<version>` for both architectures (cross-compiled, no emulation); the program
   in it is checked to be, byte for byte, the program in the archive of the same architecture;
 - the chart `oci://ghcr.io/zystem/charts/esror` (the packed chart is not byte-repeatable: `helm package` writes times);
 - signed build provenance of each file, the image and the chart (GitHub artifact attestations; SLSA Build L2,
-  L3 is not claimed), and the bundle of each as a release asset `esror_<version>_*.intoto.jsonl`.
+  L3 is not claimed), the bundle of each file as a release asset `<file>.intoto.jsonl`, and an SPDX SBOM of the
+  source with its attestation.
 
-The job verifies every attestation with `gh attestation verify` before it creates the release. You can too:
+The job verifies every attestation with `gh attestation verify` before it creates the release. The signer is the
+shared workflow, so you name it when you verify:
 
 ```bash
-gh attestation verify esror_0.2.0_linux_amd64.tar.gz --repo zystem/esror
-gh attestation verify oci://ghcr.io/zystem/esror@sha256:<digest> --repo zystem/esror
+gh attestation verify esror_<version>_linux_amd64.tar.gz --repo zystem/esror \
+  --signer-workflow zystem/ci/.github/workflows/release-program.yml
+gh attestation verify oci://ghcr.io/zystem/esror@sha256:<digest> --repo zystem/esror \
+  --signer-workflow zystem/ci/.github/workflows/release-program.yml
 ```
+
+The releases 0.1.0 and 0.2.0 were made by the earlier release workflow of this repository, which signed itself:
+verify them with `--signer-workflow zystem/esror/.github/workflows/release.yml`. The release workflow in its
+present form (build job and `release-program.yml`) has not run yet: not run until the first release after 0.2.0.
 
 Run on 2026-12-17: release v0.1.0. The first try failed (the digest that `helm push` prints is on its error
 output, fixed in the next change); the tag was made again on the fixed commit and the job passed: archives,

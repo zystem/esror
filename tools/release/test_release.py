@@ -7,6 +7,19 @@ sys.path.insert(0, str(Path(__file__).parent))
 import release  # noqa: E402
 
 
+class ChangelogTests(unittest.TestCase):
+    TEXT = "# Changelog\n\n## Unreleased\n\n## 0.2.0 - 2026-12-19\n\n## 0.10.0 - 2026-12-20\n"
+
+    def test_found(self):
+        self.assertTrue(release.has_changelog_section(self.TEXT, "0.2.0"))
+        self.assertTrue(release.has_changelog_section(self.TEXT, "0.10.0"))
+
+    def test_missing(self):
+        self.assertFalse(release.has_changelog_section(self.TEXT, "0.3.0"))
+        self.assertFalse(release.has_changelog_section(self.TEXT, "0.1.0"))  # not a prefix match of 0.10.0
+        self.assertFalse(release.has_changelog_section(self.TEXT, "0.2"))
+
+
 class VersionTests(unittest.TestCase):
     def test_tag(self):
         self.assertEqual(release.version_of("v1.2.3"), "1.2.3")
