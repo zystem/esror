@@ -51,7 +51,7 @@ workflow `zystem/ci/.github/workflows/release-program.yml`. How to check it, and
 
 ### Signed tags
 
-Release tags are signed with the maintainer's SSH key (`git tag -s`), from the first release made after 0.2.0; the tags
+Release tags are signed with the maintainer's SSH key (`git tag -s`), from 0.2.1 on; the tags
 `v0.1.0` and `v0.2.0` are not signed. The public key is in [docs/allowed_signers](docs/allowed_signers) (key type
 ed25519, fingerprint `SHA256:lW4afK66UsIcTD4xXiwz2vutEsLvEYqYk+pTx+MuPHo`) and in the maintainer's GitHub account
 (as a signing key, so that GitHub shows "Verified" on the tag). To check one yourself:

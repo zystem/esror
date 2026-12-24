@@ -43,10 +43,10 @@ the number of refused events. Neither Fluent Bit nor Vector writes the refused d
 
 esror runs as a DaemonSet and reads the container logs of the shippers on each node (`/var/log/pods`). The
 image and the chart are published with the release (see Releases): `ghcr.io/zystem/esror` and
-`oci://ghcr.io/zystem/charts/esror`, both public, version 0.2.0.
+`oci://ghcr.io/zystem/charts/esror`, both public, version 0.2.1.
 
 ```bash
-helm upgrade --install esror oci://ghcr.io/zystem/charts/esror --version 0.2.0 -n logging \
+helm upgrade --install esror oci://ghcr.io/zystem/charts/esror --version 0.2.1 -n logging \
   --set 'sources[0].shipper=vector' --set 'sources[0].path=/var/log/pods/logging_vector-*/vector/*.log' \
   --dry-run
 ```
@@ -157,7 +157,7 @@ gh attestation verify oci://ghcr.io/zystem/esror@sha256:<digest> --repo zystem/e
 
 The releases 0.1.0 and 0.2.0 were made by the earlier release workflow of this repository, which signed itself:
 verify them with `--signer-workflow zystem/esror/.github/workflows/release.yml`. The release workflow in its
-present form (build job and `release-program.yml`) has not run yet: not run until the first release after 0.2.0.
+present form (build job and `release-program.yml`) made 0.2.1 and every release after it.
 
 Run on 2026-12-17: release v0.1.0. The first try failed (the digest that `helm push` prints is on its error
 output, fixed in the next change); the tag was made again on the fixed commit and the job passed: archives,
@@ -172,6 +172,17 @@ own `gh attestation verify` passed. The manifests of `ghcr.io/zystem/esror:0.2.0
 `ghcr.io/zystem/charts/esror:0.2.0` were read without a login (HTTP 200). Not run: `gh attestation verify` by
 hand and a start of the image of the arm64 architecture. The 0.2.0 chart and image were installed in a cluster
 on the same day (see "Install in a cluster").
+
+Run on 2026-12-24: release v0.2.1, the first by the shared workflow. The job passed on the first try. The tag is
+signed (`git tag -v` with `docs/allowed_signers` says `Good "git" signature`, and GitHub shows it as verified).
+The release has the two archives, the chart `esror-0.2.1.tgz` and the bundle `<file>.intoto.jsonl` of each,
+`esror-v0.2.1.spdx.json` (SPDX SBOM), `SHA256SUMS` and `SHA256SUMS.sigstore.json`. By hand, from a machine of a user,
+`gh attestation verify --signer-workflow zystem/ci/.github/workflows/release-program.yml` passed (exit code 0) for the
+amd64 archive, the image `ghcr.io/zystem/esror@sha256:69a9fd21a970a11030bfddb63095a8b633faec6e01ffcc544d5c87c486be19bf`
+and the chart `ghcr.io/zystem/charts/esror@sha256:abd6ad10787b1752abcff32ae1e4688fd5d8dae23a120f0d5322015f74950730`;
+the SHA-256 of the amd64 archive equals its line in `SHA256SUMS`. Not run: the text that `gh attestation verify` prints
+(it prints nothing when its output is not a terminal), `cosign verify-blob` of `SHA256SUMS` by hand, the start of the
+image of the arm64 architecture, and an install of 0.2.1 in a cluster (0.2.0 was installed, see "Install in a cluster").
 
 ## Documents
 
