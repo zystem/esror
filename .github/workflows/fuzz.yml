@@ -1,6 +1,6 @@
 name: fuzz-long
 # Hours of fuzzing, on GitHub and never on a laptop. The JUnit file says how long each target really ran.
-# Temporary: the corpus is lost between runs here. The long run moves to Buildbot (the corpus on the worker's
+# Temporary: the corpus is lost between runs here. The long run moves to CiNim (the corpus on its
 # volume) and this schedule is removed after its first run there has passed.
 on:
   workflow_dispatch:

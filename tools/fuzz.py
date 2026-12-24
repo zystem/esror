@@ -1,4 +1,4 @@
-"""The one entry point for fuzzing: every runner (GitHub on a pull request, Buildbot, later CiNim) calls this.
+"""The one entry point for fuzzing: every runner (GitHub on a pull request, CiNim) calls this.
 
     python3 -I tools/fuzz.py --seconds N --corpus DIR --crashes DIR [--cache DIR] --junit FILE
 
