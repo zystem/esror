@@ -5,7 +5,7 @@ User-visible changes. The dates are the dates of the tags.
 ## Unreleased
 
 ### Changed
-- The long fuzz run is to move to CiNim (the docs said Buildbot); the schedule of `fuzz.yml` stays until the first run there has passed. Not run: on CiNim.
+- The long fuzz run is to move to CiNim (the docs said Buildbot); the schedule of `fuzz.yml` stays until a weekly long run exists there and has passed. Run on CiNim (2026-12-24): 8 targets, 180 s, all passed. Not run: a long run on CiNim.
 
 ## 0.2.1 - 2026-12-24
 
