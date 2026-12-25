@@ -228,8 +228,11 @@ back. A crash is kept in `testdata/fuzz/<Target>/` and `go test` replays it from
   wiped at any time and only makes the next run slower. Without it the Go cache is a temporary folder of the run.
 - Every pull request: the same script for 240 s in all (`ci.yml`, job `fuzz`), with no corpus kept.
 - Weekly and on demand: `fuzz.yml`, 18000 s on GitHub. This is temporary: the corpus is lost after each run there.
-  The long run is to move to CiNim with the corpus on its volume, and this schedule is removed after
-  the first run there has passed. Not run: on CiNim.
+  The long run is to move to CiNim with the corpus on its volume, and this schedule is removed when
+  the weekly long run exists there and has passed. Run on CiNim on 2026-12-24 (reported by the CiNim session): 8 targets,
+  180 s in all, none failed, each measured at least 100 % of its seconds, JUnit and corpus kept; four runs of 120 to
+  300 s on 2026-12-22 passed too, with the corpus restored from run to run. Not run: a long run (hours) on CiNim, and
+  a weekly trigger there (none exists).
 - The measured seconds are the fuzzer's own clock (the build is not counted); `execs` is read from its last
   progress line, the only place where it reports it.
 - Found inputs and the grown corpus come back into `testdata/fuzz` by a pull request, never by a write token in a runner.
