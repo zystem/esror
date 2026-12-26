@@ -5,6 +5,8 @@ User-visible changes. The dates are the dates of the tags.
 ## Unreleased
 
 ### Changed
+- `main` is now a thin wrapper of `run(ctx, args, stdin, stdout, stderr, onListen)`, so that the program can be tested in a process: the flags, the exit codes, standard input, the container log, `/metrics`, `/healthz` and the webhook. The behaviour is the same, except that a metrics address that cannot be opened now stops the program at once with exit code 1 (before, a moment later).
+- Tests for `internal/metrics` (0 % before) and `cmd/esror` (4.8 % before). Statement coverage of the module: 94.3 % (60.0 % before), measured with `go test -race -coverprofile`. `golangci-lint` v2.16.0: 0 issues.
 - The long fuzz run is to move to CiNim (the docs said Buildbot); the schedule of `fuzz.yml` stays until a weekly long run exists there and has passed. Run on CiNim (2026-12-24): 8 targets, 180 s, all passed. Not run: a long run on CiNim.
 
 ## 0.2.1 - 2026-12-24
