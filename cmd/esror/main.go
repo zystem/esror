@@ -6,9 +6,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -36,30 +39,47 @@ func (l *listFlag) String() string     { return strings.Join(*l, ",") }
 func (l *listFlag) Set(v string) error { *l = append(*l, v); return nil }
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "version" {
-		fmt.Printf("esror %s (%s)\n", version, commit)
-		return
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr, nil)
+	stop()
+	os.Exit(code)
+}
+
+// run is the program: it reads its flags from args and returns the exit code. It returns when
+// ctx is done or, if only standard input is read, when standard input ends. onListen, if not
+// nil, is called with the address the metrics server listens on.
+func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, onListen func(addr string)) int {
+	if len(args) > 0 && args[0] == "version" {
+		_, _ = fmt.Fprintf(stdout, "esror %s (%s)\n", version, commit)
+		return 0
 	}
 	var files listFlag
-	flag.Var(&files, "file", "log file or glob to follow, as [shipper:]path; shipper is filebeat (default), fluent-bit, vector, logstash or fluentd. Repeat for more. \"-\" reads standard input")
-	containerLog := flag.Bool("container-log", false, "the files are container logs in the CRI format (/var/log/pods/...): remove the runtime prefix and join cut lines")
-	fromStart := flag.Bool("from-start", false, "read files that exist at start from their beginning, not their end")
-	poll := flag.Duration("poll", time.Second, "how often files are checked")
-	listen := flag.String("metrics-listen", ":9201", "address for /metrics and /healthz; empty switches it off")
-	hookFile := flag.String("webhook-url-file", "", "file holding the webhook URL (or set ESROR_WEBHOOK_URL); the URL is a secret, so it is not a flag")
-	repeat := flag.Duration("repeat", time.Hour, "send a summary of repeated findings at most this often")
-	sample := flag.Bool("include-sample", false, "put the dropped event itself into the first message; it may hold secrets")
-	flag.Parse()
+	fs := flag.NewFlagSet("esror", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Var(&files, "file", "log file or glob to follow, as [shipper:]path; shipper is filebeat (default), fluent-bit, vector, logstash or fluentd. Repeat for more. \"-\" reads standard input")
+	containerLog := fs.Bool("container-log", false, "the files are container logs in the CRI format (/var/log/pods/...): remove the runtime prefix and join cut lines")
+	fromStart := fs.Bool("from-start", false, "read files that exist at start from their beginning, not their end")
+	poll := fs.Duration("poll", time.Second, "how often files are checked")
+	listen := fs.String("metrics-listen", ":9201", "address for /metrics and /healthz; empty switches it off")
+	hookFile := fs.String("webhook-url-file", "", "file holding the webhook URL (or set ESROR_WEBHOOK_URL); the URL is a secret, so it is not a flag")
+	repeat := fs.Duration("repeat", time.Hour, "send a summary of repeated findings at most this often")
+	sample := fs.Bool("include-sample", false, "put the dropped event itself into the first message; it may hold secrets")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
 
-	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	log := slog.New(slog.NewJSONHandler(stderr, nil))
 	if len(files) == 0 {
 		log.Error("no -file given")
-		os.Exit(2)
+		return 2
 	}
 	hook, err := webhookURL(*hookFile)
 	if err != nil {
 		log.Error("webhook url", "err", err.Error())
-		os.Exit(2)
+		return 2
 	}
 
 	m := metrics.New()
@@ -69,7 +89,7 @@ func main() {
 	m.Describe("esror_webhook_failures_total", "Webhook messages that could not be sent.")
 
 	var nt *notify.Notifier
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	if hook != "" {
 		nt = notify.New(hook, &http.Client{Timeout: 10 * time.Second}, *repeat, *sample, log)
@@ -116,9 +136,17 @@ func main() {
 			w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 			m.WriteText(w)
 		})
-		srv := &http.Server{Addr: *listen, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+		srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+		ln, err := net.Listen("tcp", *listen)
+		if err != nil {
+			log.Error("metrics server", "err", err.Error())
+			return 1
+		}
+		if onListen != nil {
+			onListen(ln.Addr().String())
+		}
 		go func() {
-			if err := srv.ListenAndServe(); err != http.ErrServerClosed {
+			if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 				log.Error("metrics server", "err", err.Error())
 				os.Exit(1)
 			}
@@ -128,30 +156,30 @@ func main() {
 
 	log.Info("esror started", "version", version, "files", []string(files), "webhook", hook != "")
 	globs := map[string][]string{} // shipper -> patterns
-	var stdin []string             // shippers that read standard input
+	var fromStdin []string         // shippers that read standard input
 	for _, spec := range files {
 		shipper, path := splitSpec(spec)
 		if shipper == shipperlog.Filebeat && !strings.HasPrefix(spec, shipperlog.Filebeat+":") && looksLikeShipper(spec) {
 			log.Error("bad -file: unknown shipper", "value", spec, "want", "filebeat, fluent-bit, vector, logstash or fluentd")
-			os.Exit(2)
+			return 2
 		}
 		if _, err := shipperlog.New(shipper); err != nil {
 			log.Error("bad -file", "value", spec, "err", err.Error())
-			os.Exit(2)
+			return 2
 		}
 		if path == "-" {
-			stdin = append(stdin, shipper)
+			fromStdin = append(fromStdin, shipper)
 		} else {
 			globs[shipper] = append(globs[shipper], path)
 		}
 	}
 	var wg sync.WaitGroup
-	for _, shipper := range stdin {
+	for _, shipper := range fromStdin {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			p, _ := shipperlog.New(shipper)
-			if err := tail.Lines(os.Stdin, func(l []byte) { handle(p, l) }); err != nil {
+			if err := tail.Lines(stdin, func(l []byte) { handle(p, l) }); err != nil {
 				log.Error("stdin", "err", err.Error())
 			}
 		}()
@@ -183,6 +211,7 @@ func main() {
 		}()
 	}
 	wg.Wait()
+	return 0
 }
 
 // splitSpec splits "[shipper:]path". Without a known shipper prefix the shipper is filebeat.

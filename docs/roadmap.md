@@ -6,9 +6,10 @@ What is planned, in the order it is likely to be done. A line here is a plan, no
 1. **Elastic Agent logs**: a parser for the agent's own log, with the lines it was made from and a test stand
    manifest, as for the other five shippers.
 2. **Polling of the Elasticsearch API** for what a log cannot show: disk watermarks, ILM errors.
-3. **More tests of `cmd/esror` and `internal/metrics`** (statement coverage of the module is 60 % on 2026-12-20; the
-   parsers are at 90 to 100 %), up to 80 %.
-4. **Signed release tags** and a signed `SHA256SUMS`.
+3. ~~More tests of `cmd/esror` and `internal/metrics`~~ Done on 2026-12-26: statement coverage of the module is 94.3 %
+   (it was 60 % on 2026-12-20).
+4. ~~Signed release tags and a signed `SHA256SUMS`~~ Done in 0.2.1 (2026-12-24). The release workflow does not yet check
+   the signature of the tag.
 5. **TLS for `/metrics`**, if users ask for it.
 
 Ideas and requests go to the [issues](https://github.com/zystem/esror/issues).
