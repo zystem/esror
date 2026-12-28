@@ -63,7 +63,7 @@ git -c gpg.ssh.allowedSignersFile=docs/allowed_signers tag -v vX.Y.Z
 
 The file holds a second key, of the second maintainer (ed25519, fingerprint
 `SHA256:CJ6sDaGpNVxXxgfEprcfe2dzmDGtEaJmmhc2vsnVSgU`), so that she can make a release when the owner cannot. Its
-principal is `*`, so the file does not name an e-mail address; the fingerprint in the output tells whose key signed.
+principal is `*`, so the file does not name an e-mail address, and the line has `namespaces="git"`, so the key counts only for git signatures; the fingerprint in the output tells whose key signed.
 Not run: no tag has been signed with the second key yet, and it has not been checked with `git tag -v`; the first tag
 signed with it is to be checked before it is relied on.
 
