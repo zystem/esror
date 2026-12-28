@@ -61,7 +61,13 @@ git clone https://github.com/zystem/esror && cd esror
 git -c gpg.ssh.allowedSignersFile=docs/allowed_signers tag -v vX.Y.Z
 ```
 
-The output must say `Good "git" signature` and show the fingerprint above. Compare the fingerprint with the one on the
+The file holds a second key, of the second maintainer (ed25519, fingerprint
+`SHA256:CJ6sDaGpNVxXxgfEprcfe2dzmDGtEaJmmhc2vsnVSgU`), so that she can make a release when the owner cannot. Its
+principal is `*`, so the file does not name an e-mail address; the fingerprint in the output tells whose key signed.
+Not run: no tag has been signed with the second key yet, and it has not been checked with `git tag -v`; the first tag
+signed with it is to be checked before it is relied on.
+
+The output must say `Good "git" signature` and show one of the fingerprints above. Compare the fingerprint with the one on the
 maintainer's GitHub profile, since the file in the repository is only as trustworthy as the repository. A change of
 the key is announced in the release notes and made in a commit that the previous key signed. The release workflow does
 not check the signature of the tag yet (not run: whether `actions/checkout` keeps the tag object of a tag push).
