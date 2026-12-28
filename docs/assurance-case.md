@@ -11,7 +11,7 @@ shipper copies into its own log). The output is a counter, a log line and a webh
 
 | Threat | What keeps it down |
 |---|---|
-| A crafted line crashes or stalls the parser | Parsers use Go regular expressions (RE2, linear time) and bounded line length; each parser, the line reader and the CRI joiner has a fuzz target and a seed corpus (`FuzzXxx` in `internal/shipperlog`), run on every pull request and weekly. |
+| A crafted line crashes or stalls the parser | Parsers use Go regular expressions (RE2, linear time) and bounded line length; each parser, the line reader and the CRI joiner has a fuzz target and a seed corpus (`FuzzXxx` in `internal/shipperlog`), run on every pull request (240 s) and weekly on CiNim. |
 | A flood of distinct field names grows memory | At most 1000 label sets (`internal/metrics`) and 1000 kinds of finding (`internal/notify`); a line is at most 4 MiB. |
 | The dropped event leaks a secret | Off by default; only with `-include-sample`, only in the first webhook message. |
 | The webhook URL leaks | Read from a file or the environment; not a flag. |

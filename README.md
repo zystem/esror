@@ -227,12 +227,11 @@ back. A crash is kept in `testdata/fuzz/<Target>/` and `go test` replays it from
 - `--cache DIR` (optional) is the runner's folder for the Go build and module caches (`DIR/gocache`, `DIR/gomod`); it may be
   wiped at any time and only makes the next run slower. Without it the Go cache is a temporary folder of the run.
 - Every pull request: the same script for 240 s in all (`ci.yml`, job `fuzz`), with no corpus kept.
-- Weekly and on demand: `fuzz.yml`, 18000 s on GitHub. This is temporary: the corpus is lost after each run there.
-  The long run is to move to CiNim with the corpus on its volume, and this schedule is removed when
-  the weekly long run exists there and has passed. Run on CiNim on 2026-12-24 (reported by the CiNim session): 8 targets,
-  180 s in all, none failed, each measured at least 100 % of its seconds, JUnit and corpus kept; four runs of 120 to
-  300 s on 2026-12-22 passed too, with the corpus restored from run to run. Not run: a long run (hours) on CiNim, and
-  a weekly trigger there (none exists).
+- Weekly: on CiNim (the trigger `fuzz-esror-weekly`, Saturday), 8 targets, 450 s each, with the corpus kept on its
+  volume. Run on 2026-12-26 (reported by the CiNim session, not checked by me): none failed, each target measured
+  450 to 451 s, about 83.4 million executions, no crashes; the corpus went from 1424 to 1578 files. Short runs of 120 to
+  300 s on 2026-12-22 and 180 s on 2026-12-24 passed too. Not run: a second weekly run.
+- On demand: `fuzz.yml` (`workflow_dispatch`, 18000 s on GitHub). It has no schedule, and the corpus is lost after each run there.
 - The measured seconds are the fuzzer's own clock (the build is not counted); `execs` is read from its last
   progress line, the only place where it reports it.
 - Found inputs and the grown corpus come back into `testdata/fuzz` by a pull request, never by a write token in a runner.
