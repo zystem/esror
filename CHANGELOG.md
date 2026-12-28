@@ -5,6 +5,7 @@ User-visible changes. The dates are the dates of the tags.
 ## Unreleased
 
 ### Changed
+- The second signing key in `docs/allowed_signers` has `namespaces="git"`: it counts only for git signatures. Not run: a tag signed with it.
 - `docs/allowed_signers` holds a second signing key, of the second maintainer, with the principal `*` (no e-mail address in the repository). Not run: a tag signed with it, and `git tag -v` for it.
 - The shared workflows of `zystem/ci` are called at v0.1.3 (`65abc5d`, the commit of the signed tag, checked with `gh api`); the pins of `dco`, `go-checks`, `scorecard`, the short fuzz run and the release moved from v0.1.2. Not run: a release by v0.1.3 (the next tag); the pull request checks of this change are the run.
 - `main` is now a thin wrapper of `run(ctx, args, stdin, stdout, stderr, onListen)`, so that the program can be tested in a process: the flags, the exit codes, standard input, the container log, `/metrics`, `/healthz` and the webhook. The behaviour is the same, except that a metrics address that cannot be opened now stops the program at once with exit code 1 (before, a moment later).
