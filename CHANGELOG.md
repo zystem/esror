@@ -8,7 +8,7 @@ User-visible changes. The dates are the dates of the tags.
 - The shared workflows of `zystem/ci` are called at v0.1.3 (`65abc5d`, the commit of the signed tag, checked with `gh api`); the pins of `dco`, `go-checks`, `scorecard`, the short fuzz run and the release moved from v0.1.2. Not run: a release by v0.1.3 (the next tag); the pull request checks of this change are the run.
 - `main` is now a thin wrapper of `run(ctx, args, stdin, stdout, stderr, onListen)`, so that the program can be tested in a process: the flags, the exit codes, standard input, the container log, `/metrics`, `/healthz` and the webhook. The behaviour is the same, except that a metrics address that cannot be opened now stops the program at once with exit code 1 (before, a moment later).
 - Tests for `internal/metrics` (0 % before) and `cmd/esror` (4.8 % before). Statement coverage of the module: 94.3 % (60.0 % before), measured with `go test -race -coverprofile`. `golangci-lint` v2.16.0: 0 issues.
-- The long fuzz run is to move to CiNim (the docs said Buildbot); the schedule of `fuzz.yml` stays until a weekly long run exists there and has passed. Run on CiNim (2026-12-24): 8 targets, 180 s, all passed. Not run: a long run on CiNim.
+- The weekly long fuzz run is on CiNim, with its corpus kept (the docs said Buildbot). The schedule of `fuzz.yml` is removed; the workflow stays for a run on demand (`workflow_dispatch`). Run on CiNim on 2026-12-26 (reported by the CiNim session): 8 targets, 450 s each, none failed, no crashes. Not run: a second weekly run; the workflow change itself (the next scheduled run would have been Saturday).
 
 ## 0.2.1 - 2026-12-24
 

@@ -1,15 +1,13 @@
 name: fuzz-long
-# Hours of fuzzing, on GitHub and never on a laptop. The JUnit file says how long each target really ran.
-# Temporary: the corpus is lost between runs here. The long run moves to CiNim (the corpus on its
-# volume) and this schedule is removed when the weekly long run exists there and has passed (short runs on CiNim passed on 2026-12-24; a long run has not been made).
+# Hours of fuzzing on demand, on GitHub and never on a laptop. The JUnit file says how long each target really ran.
+# There is no schedule: the weekly long run is on CiNim (Saturday, the corpus on its volume), and a weekly
+# schedule is set in one place only. The corpus is lost after each run here.
 on:
   workflow_dispatch:
     inputs:
       seconds:
         description: seconds for all targets together
         default: "18000"
-  schedule:
-    - cron: "47 2 * * 6"
 permissions:
   contents: read
 jobs:
