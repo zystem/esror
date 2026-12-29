@@ -69,6 +69,14 @@ kubectl -n logging get ds esror           # one pod on every node
   a decision for the cluster owner; the chart does not set it.
 - The webhook URL is a secret: `webhook.url` makes a Secret, or name your own with `webhook.existingSecret`.
 - `metrics.serviceMonitor.enabled=true` adds a ServiceMonitor (needs the Prometheus Operator CRDs).
+- **HTTPS for `/metrics`** (off by default): make a Secret with `tls.crt` and `tls.key` (cert-manager makes one in this
+  format), then `metrics.tls.enabled=true` and `metrics.tls.existingSecret=<name>`. The chart mounts it, starts esror with
+  `-metrics-tls-cert` and `-metrics-tls-key`, and the probes use `scheme: HTTPS`. With `serviceMonitor` the chart also
+  needs `metrics.serviceMonitor.tlsConfig`, which Prometheus uses to check the certificate (the pods are scraped by IP, so
+  `serverName` must be a name in the certificate): `helm template` stops with a message when it is empty. A renewed
+  certificate is read without a restart. There is no client authentication. Run: `helm lint` and `helm template` with
+  and without it (`charts/esror/ci/values-tls.yaml`). Not run: an install with a real certificate, and a Prometheus scrape over HTTPS.
+- The webhook URL must be `https://`; `webhook.allowInsecure=true` accepts `http://` (see the flag `-allow-insecure-webhook`).
 - All values, with their defaults, are in `charts/esror/values.yaml`.
 
 Run on 2026-12-17 in a test cluster (namespace `esror-test`, three nodes, the published chart and image 0.1.0,

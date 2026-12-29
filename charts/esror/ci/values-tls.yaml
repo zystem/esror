@@ -1,0 +1,12 @@
+# Values for CI with TLS on /metrics: helm lint and helm template.
+sources:
+  - {shipper: vector, path: "/var/log/pods/logging_vector-*/vector/*.log"}
+webhook:
+  url: https://example.invalid/hook
+metrics:
+  tls: {enabled: true, existingSecret: esror-metrics-tls}
+  serviceMonitor:
+    enabled: true
+    tlsConfig:
+      serverName: esror.monitoring.svc
+      ca: {secret: {name: esror-metrics-tls, key: ca.crt}}

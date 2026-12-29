@@ -36,12 +36,25 @@ webhook:
 
 metrics:
   port: 9201
+  # Serve /metrics and /healthz over HTTPS (TLS 1.2 or newer). Off by default: plain HTTP.
+  tls:
+    enabled: false
+    # REQUIRED when enabled: a Secret in the release's namespace with tls.crt and tls.key (the format of
+    # cert-manager). The files are read again when they change, so a renewal needs no restart. The Secret
+    # must exist before the pods start. The probes use HTTPS; the kubelet does not check the certificate.
+    existingSecret: ""
   service:
     enabled: true
   # Needs the Prometheus Operator CRDs.
   serviceMonitor:
     enabled: false
     interval: 30s
+    # REQUIRED when metrics.tls.enabled: how Prometheus checks the certificate. The pods are scraped by IP, so
+    # serverName must be a name in the certificate. The Secret or ConfigMap is read from the ServiceMonitor's namespace.
+    #   tlsConfig:
+    #     serverName: esror.monitoring.svc
+    #     ca: {secret: {name: esror-tls, key: ca.crt}}
+    tlsConfig: {}
 
 # The node directory with the container logs. It is mounted read-only into the pod at the same path.
 hostLogs:
