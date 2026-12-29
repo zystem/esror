@@ -16,8 +16,10 @@ vulnerability is in [SECURITY.md](../SECURITY.md).
 
 - Read access to the shippers' log files. The chart mounts the node's pod logs read-only and runs as root by default,
   because the log files of other pods are readable by root only; this needs the Pod Security level `privileged`.
-- `/metrics` and `/healthz` are plain HTTP, with no authentication: keep the port inside the cluster
-  (a NetworkPolicy) or switch it off with `-metrics-listen ''`.
+- `/metrics` and `/healthz` are plain HTTP by default, with no authentication: keep the port inside the cluster
+  (a NetworkPolicy), switch it off with `-metrics-listen ''`, or serve them over HTTPS with `-metrics-tls-cert` and
+  `-metrics-tls-key` (TLS 1.2 or newer; the files are read again when they change). There is still no client
+  authentication (no mTLS, no token). The chart does not mount a certificate yet.
 - An `https` webhook URL where the message must not be read on the way. esror does not refuse `http`.
 
 ## What esror does not do

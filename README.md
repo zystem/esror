@@ -118,6 +118,8 @@ secret, so it is not a flag). A message is sent for the first finding of each ki
 | `-from-start` | off, so files that exist at start are read from their end | Read files that exist at start from their beginning. |
 | `-poll duration` | `1s` | How often files are checked for new lines, new files and rotation. |
 | `-metrics-listen address` | `:9201` | Address for `/metrics` and `/healthz`; an empty value switches them off. |
+| `-metrics-tls-cert file` | none | Certificate (PEM) for `/metrics` and `/healthz`. With `-metrics-tls-key` they are served over HTTPS, TLS 1.2 or newer; without both they are plain HTTP. Give both or neither (otherwise exit code 2). Both files are read again when either changes, so a renewed certificate needs no restart; a pair that fails to load is logged and the old one keeps serving. A wrong path at start stops the program (exit code 1). |
+| `-metrics-tls-key file` | none | Private key (PEM) that goes with `-metrics-tls-cert`. |
 | `-webhook-url-file file` | none; no webhook unless `ESROR_WEBHOOK_URL` is set | File holding the webhook URL. The URL is a secret, so it is not a flag. |
 | `-repeat duration` | `1h` | Send a summary of repeated findings at most this often. |
 | `-include-sample` | off | Put the dropped event itself into the first message; it may hold secrets. |

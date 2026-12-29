@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"flag"
 	"fmt"
@@ -61,6 +62,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	fromStart := fs.Bool("from-start", false, "read files that exist at start from their beginning, not their end")
 	poll := fs.Duration("poll", time.Second, "how often files are checked")
 	listen := fs.String("metrics-listen", ":9201", "address for /metrics and /healthz; empty switches it off")
+	tlsCert := fs.String("metrics-tls-cert", "", "certificate file (PEM) for /metrics and /healthz; with -metrics-tls-key they are served over HTTPS (TLS 1.2 or newer). The files are read again when they change")
+	tlsKey := fs.String("metrics-tls-key", "", "private key file (PEM) that goes with -metrics-tls-cert")
 	hookFile := fs.String("webhook-url-file", "", "file holding the webhook URL (or set ESROR_WEBHOOK_URL); the URL is a secret, so it is not a flag")
 	repeat := fs.Duration("repeat", time.Hour, "send a summary of repeated findings at most this often")
 	sample := fs.Bool("include-sample", false, "put the dropped event itself into the first message; it may hold secrets")
@@ -74,6 +77,10 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	log := slog.New(slog.NewJSONHandler(stderr, nil))
 	if len(files) == 0 {
 		log.Error("no -file given")
+		return 2
+	}
+	if (*tlsCert == "") != (*tlsKey == "") {
+		log.Error("-metrics-tls-cert and -metrics-tls-key go together: give both or neither")
 		return 2
 	}
 	hook, err := webhookURL(*hookFile)
@@ -128,30 +135,9 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	}
 
 	if *listen != "" {
-		mux := http.NewServeMux()
-		mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = fmt.Fprintln(w, "ok") // a failed write to the client cannot be reported to the client
-		})
-		mux.HandleFunc("/metrics", func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-			m.WriteText(w)
-		})
-		srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
-		ln, err := net.Listen("tcp", *listen)
-		if err != nil {
-			log.Error("metrics server", "err", err.Error())
-			return 1
+		if code := serveMetrics(ctx, m, log, *listen, *tlsCert, *tlsKey, onListen); code != 0 {
+			return code
 		}
-		if onListen != nil {
-			onListen(ln.Addr().String())
-		}
-		go func() {
-			if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
-				log.Error("metrics server", "err", err.Error())
-				os.Exit(1)
-			}
-		}()
-		go func() { <-ctx.Done(); _ = srv.Close() }()
 	}
 
 	log.Info("esror started", "version", version, "files", []string(files), "webhook", hook != "")
@@ -211,6 +197,54 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		}()
 	}
 	wg.Wait()
+	return 0
+}
+
+// serveMetrics opens the metrics address and serves /metrics and /healthz in the background until
+// ctx is done, over HTTPS when a certificate is given. It returns 0, or the exit code of the program
+// when the certificate or the address cannot be used.
+func serveMetrics(ctx context.Context, m *metrics.Registry, log *slog.Logger, listen, tlsCert, tlsKey string, onListen func(addr string)) int {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintln(w, "ok") // a failed write to the client cannot be reported to the client
+	})
+	mux.HandleFunc("/metrics", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
+		m.WriteText(w)
+	})
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	useTLS := tlsCert != ""
+	if useTLS {
+		cr, err := newCertReloader(tlsCert, tlsKey, func(err error) {
+			log.Error("metrics tls: the changed certificate was not loaded, the old one stays", "err", err.Error())
+		})
+		if err != nil {
+			log.Error("metrics tls", "err", err.Error())
+			return 1
+		}
+		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: cr.GetCertificate}
+	}
+	ln, err := net.Listen("tcp", listen)
+	if err != nil {
+		log.Error("metrics server", "err", err.Error())
+		return 1
+	}
+	if onListen != nil {
+		onListen(ln.Addr().String())
+	}
+	go func() {
+		var err error
+		if useTLS {
+			err = srv.ServeTLS(ln, "", "")
+		} else {
+			err = srv.Serve(ln)
+		}
+		if !errors.Is(err, http.ErrServerClosed) {
+			log.Error("metrics server", "err", err.Error())
+			os.Exit(1)
+		}
+	}()
+	go func() { <-ctx.Done(); _ = srv.Close() }()
 	return 0
 }
 
