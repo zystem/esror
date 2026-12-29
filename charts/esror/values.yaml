@@ -30,6 +30,9 @@ webhook:
   url: ""
   existingSecret: ""
   existingSecretKey: url
+  # esror accepts only an https:// URL. Set this to true to accept http:// (the message and the URL
+  # travel unencrypted; for a receiver inside the cluster that has no TLS).
+  allowInsecure: false
 
 metrics:
   port: 9201

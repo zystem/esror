@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -64,6 +65,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	listen := fs.String("metrics-listen", ":9201", "address for /metrics and /healthz; empty switches it off")
 	tlsCert := fs.String("metrics-tls-cert", "", "certificate file (PEM) for /metrics and /healthz; with -metrics-tls-key they are served over HTTPS (TLS 1.2 or newer). The files are read again when they change")
 	tlsKey := fs.String("metrics-tls-key", "", "private key file (PEM) that goes with -metrics-tls-cert")
+	insecureHook := fs.Bool("allow-insecure-webhook", false, "accept a webhook URL that starts with http:// (the message and the URL travel unencrypted); without this flag only https:// is accepted")
 	hookFile := fs.String("webhook-url-file", "", "file holding the webhook URL (or set ESROR_WEBHOOK_URL); the URL is a secret, so it is not a flag")
 	repeat := fs.Duration("repeat", time.Hour, "send a summary of repeated findings at most this often")
 	sample := fs.Bool("include-sample", false, "put the dropped event itself into the first message; it may hold secrets")
@@ -83,7 +85,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		log.Error("-metrics-tls-cert and -metrics-tls-key go together: give both or neither")
 		return 2
 	}
-	hook, err := webhookURL(*hookFile)
+	hook, err := webhookURL(*hookFile, *insecureHook)
 	if err != nil {
 		log.Error("webhook url", "err", err.Error())
 		return 2
@@ -273,13 +275,35 @@ func count(n int) uint64 {
 	return uint64(n)
 }
 
-func webhookURL(file string) (string, error) {
+// webhookURL returns the webhook URL from the file, or from ESROR_WEBHOOK_URL when no file is given;
+// it is empty when there is none. The scheme must be https, or http when allowInsecure is set. The
+// URL is a secret, so an error never contains it.
+func webhookURL(file string, allowInsecure bool) (string, error) {
+	var raw string
 	if file != "" {
 		b, err := os.ReadFile(file) //nolint:gosec // G304: the operator names this file with a flag; reading it is the job
 		if err != nil {
 			return "", err
 		}
-		return strings.TrimSpace(string(b)), nil
+		raw = strings.TrimSpace(string(b))
+	} else {
+		raw = os.Getenv("ESROR_WEBHOOK_URL")
 	}
-	return os.Getenv("ESROR_WEBHOOK_URL"), nil
+	if raw == "" {
+		return "", nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return "", errors.New("the webhook URL is not a valid URL with a host")
+	}
+	switch u.Scheme {
+	case "https":
+	case "http":
+		if !allowInsecure {
+			return "", errors.New("the webhook URL is http://: the message and the URL would travel unencrypted; use https:// or give -allow-insecure-webhook")
+		}
+	default:
+		return "", fmt.Errorf("the webhook URL has the scheme %q: only https (or http with -allow-insecure-webhook) is accepted", u.Scheme)
+	}
+	return raw, nil
 }

@@ -41,6 +41,9 @@ spec:
             {{- if .Values.includeSample }}
             - -include-sample
             {{- end }}
+            {{- if .Values.webhook.allowInsecure }}
+            - -allow-insecure-webhook
+            {{- end }}
             {{- range .Values.sources }}
             - -file={{ required "each source needs a shipper" .shipper }}:{{ required "each source needs a path" .path }}
             {{- end }}
