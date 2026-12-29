@@ -50,6 +50,8 @@ jobs:
         with: {persist-credentials: false}
       - run: helm lint charts/esror -f charts/esror/ci/values.yaml
       - run: helm template ci charts/esror -f charts/esror/ci/values.yaml
+      - run: helm lint charts/esror -f charts/esror/ci/values-tls.yaml
+      - run: helm template ci charts/esror -f charts/esror/ci/values-tls.yaml
   release-dry-run:
     runs-on: ubuntu-24.04
     steps:

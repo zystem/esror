@@ -41,6 +41,10 @@ spec:
             {{- if .Values.includeSample }}
             - -include-sample
             {{- end }}
+            {{- if .Values.metrics.tls.enabled }}
+            - -metrics-tls-cert=/etc/esror/tls/tls.crt
+            - -metrics-tls-key=/etc/esror/tls/tls.key
+            {{- end }}
             {{- if .Values.webhook.allowInsecure }}
             - -allow-insecure-webhook
             {{- end }}
@@ -61,16 +65,24 @@ spec:
           ports:
             - {name: metrics, containerPort: {{ .Values.metrics.port }}}
           livenessProbe:
-            httpGet: {path: /healthz, port: metrics}
+            httpGet: {path: /healthz, port: metrics{{ if .Values.metrics.tls.enabled }}, scheme: HTTPS{{ end }}}
           readinessProbe:
-            httpGet: {path: /healthz, port: metrics}
+            httpGet: {path: /healthz, port: metrics{{ if .Values.metrics.tls.enabled }}, scheme: HTTPS{{ end }}}
           securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
           resources: {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
             - {name: logs, mountPath: {{ .Values.hostLogs.path }}, readOnly: true}
+            {{- if .Values.metrics.tls.enabled }}
+            - {name: metrics-tls, mountPath: /etc/esror/tls, readOnly: true}
+            {{- end }}
       volumes:
         - name: logs
           hostPath: {path: {{ .Values.hostLogs.path }}, type: Directory}
+        {{- if .Values.metrics.tls.enabled }}
+        - name: metrics-tls
+          secret:
+            secretName: {{ required "metrics.tls.existingSecret is required when metrics.tls.enabled (a Secret with tls.crt and tls.key)" .Values.metrics.tls.existingSecret }}
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
       {{- end }}

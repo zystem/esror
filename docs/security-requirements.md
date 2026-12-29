@@ -19,7 +19,7 @@ vulnerability is in [SECURITY.md](../SECURITY.md).
 - `/metrics` and `/healthz` are plain HTTP by default, with no authentication: keep the port inside the cluster
   (a NetworkPolicy), switch it off with `-metrics-listen ''`, or serve them over HTTPS with `-metrics-tls-cert` and
   `-metrics-tls-key` (TLS 1.2 or newer; the files are read again when they change). There is still no client
-  authentication (no mTLS, no token). The chart does not mount a certificate yet.
+  authentication (no mTLS, no token). The chart mounts the certificate with `metrics.tls.existingSecret` (see the README).
 - An `https` webhook URL where the message must not be read on the way. From the next release esror refuses `http://` unless `-allow-insecure-webhook` (chart: `webhook.allowInsecure`) is given; the error does not print the URL.
 
 ## What esror does not do
