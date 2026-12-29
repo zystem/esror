@@ -120,6 +120,7 @@ secret, so it is not a flag). A message is sent for the first finding of each ki
 | `-metrics-listen address` | `:9201` | Address for `/metrics` and `/healthz`; an empty value switches them off. |
 | `-metrics-tls-cert file` | none | Certificate (PEM) for `/metrics` and `/healthz`. With `-metrics-tls-key` they are served over HTTPS, TLS 1.2 or newer; without both they are plain HTTP. Give both or neither (otherwise exit code 2). Both files are read again when either changes, so a renewed certificate needs no restart; a pair that fails to load is logged and the old one keeps serving. A wrong path at start stops the program (exit code 1). |
 | `-metrics-tls-key file` | none | Private key (PEM) that goes with `-metrics-tls-cert`. |
+| `-allow-insecure-webhook` | off | Accept a webhook URL that starts with `http://`; the message and the URL then travel unencrypted. Without this flag only `https://` is accepted and esror exits with code 2 on any other scheme. The error never prints the URL, which is a secret. |
 | `-webhook-url-file file` | none; no webhook unless `ESROR_WEBHOOK_URL` is set | File holding the webhook URL. The URL is a secret, so it is not a flag. |
 | `-repeat duration` | `1h` | Send a summary of repeated findings at most this often. |
 | `-include-sample` | off | Put the dropped event itself into the first message; it may hold secrets. |

@@ -10,6 +10,6 @@ What is planned, in the order it is likely to be done. A line here is a plan, no
    (it was 60 % on 2026-12-20).
 4. ~~Signed release tags and a signed `SHA256SUMS`~~ Done in 0.2.1 (2026-12-24). The release workflow does not yet check
    the signature of the tag.
-5. **TLS for `/metrics`**: the flags `-metrics-tls-cert` and `-metrics-tls-key` are done (not released yet). To do: the chart (a Secret mount, `scheme: https` and `tlsConfig` in the ServiceMonitor, `scheme: HTTPS` in the probes), a run in a cluster with cert-manager, and the webhook that must not be `http`.
+5. **TLS for `/metrics`**: the flags `-metrics-tls-cert` and `-metrics-tls-key` are done (not released yet). To do: the chart (a Secret mount, `scheme: https` and `tlsConfig` in the ServiceMonitor, `scheme: HTTPS` in the probes), a run in a cluster with cert-manager, and the release. The webhook that must not be `http` is done (not released yet).
 
 Ideas and requests go to the [issues](https://github.com/zystem/esror/issues).

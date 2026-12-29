@@ -53,18 +53,59 @@ func TestCount(t *testing.T) {
 
 func TestWebhookURL(t *testing.T) {
 	t.Setenv("ESROR_WEBHOOK_URL", "https://env.example/hook")
-	if got, err := webhookURL(""); err != nil || got != "https://env.example/hook" {
+	if got, err := webhookURL("", false); err != nil || got != "https://env.example/hook" {
 		t.Errorf("from the environment: %q, %v", got, err)
 	}
 	f := filepath.Join(t.TempDir(), "url")
 	if err := os.WriteFile(f, []byte("  https://file.example/hook\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := webhookURL(f); err != nil || got != "https://file.example/hook" {
+	if got, err := webhookURL(f, false); err != nil || got != "https://file.example/hook" {
 		t.Errorf("from the file (the file wins and is trimmed): %q, %v", got, err)
 	}
-	if _, err := webhookURL(filepath.Join(t.TempDir(), "missing")); err == nil {
+	if _, err := webhookURL(filepath.Join(t.TempDir(), "missing"), false); err == nil {
 		t.Error("a missing file must be an error")
+	}
+}
+
+func TestWebhookURLScheme(t *testing.T) {
+	for _, c := range []struct {
+		url      string
+		insecure bool
+		ok       bool
+	}{
+		{"https://hooks.example/x", false, true},
+		{"https://hooks.example/x", true, true},
+		{"http://hooks.example/x", false, false},
+		{"http://hooks.example/x", true, true},
+		{"ftp://hooks.example/x", true, false},
+		{"hooks.example/x", true, false},
+		{"https://", true, false},
+		{"", false, true}, // no webhook is not an error
+	} {
+		t.Setenv("ESROR_WEBHOOK_URL", c.url)
+		got, err := webhookURL("", c.insecure)
+		if (err == nil) != c.ok {
+			t.Errorf("%q insecure=%v: error %v, want ok=%v", c.url, c.insecure, err, c.ok)
+		}
+		if err != nil && c.url != "" && strings.Contains(err.Error(), c.url) {
+			t.Errorf("the error holds the URL, which is a secret: %v", err)
+		}
+		if err == nil && got != c.url {
+			t.Errorf("%q: got %q", c.url, got)
+		}
+	}
+}
+
+func TestRunRefusesHTTPWebhook(t *testing.T) {
+	hookFile := filepath.Join(t.TempDir(), "hook-url")
+	if err := os.WriteFile(hookFile, []byte("http://hooks.example/secret-token\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var errOut bytes.Buffer
+	code := run(context.Background(), []string{"-file", "-", "-metrics-listen", "", "-webhook-url-file", hookFile}, strings.NewReader(""), io.Discard, &errOut, nil)
+	if code != 2 || !strings.Contains(errOut.String(), "-allow-insecure-webhook") || strings.Contains(errOut.String(), "secret-token") {
+		t.Errorf("code %d, error output %q", code, errOut.String())
 	}
 }
 
@@ -194,7 +235,7 @@ func TestStandardInputFindingMetricsAndWebhook(t *testing.T) {
 	}
 
 	pr, pw := io.Pipe()
-	s := start(t, context.Background(), pr, "-file", "-", "-webhook-url-file", hookFile)
+	s := start(t, context.Background(), pr, "-file", "-", "-webhook-url-file", hookFile, "-allow-insecure-webhook") // the test server is plain HTTP
 	if got := strings.TrimSpace(s.get(t, "/healthz")); got != "ok" {
 		t.Errorf("/healthz = %q", got)
 	}
