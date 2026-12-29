@@ -4,6 +4,9 @@ User-visible changes. The dates are the dates of the tags.
 
 ## Unreleased
 
+### Added
+- `-metrics-tls-cert` and `-metrics-tls-key`: `/metrics` and `/healthz` over HTTPS (TLS 1.2 or newer). The files are read again when they change, so a renewed certificate needs no restart; a pair that fails to load is logged and the old one keeps serving. One flag without the other exits with 2, a pair that cannot be loaded at start exits with 1. Off by default. Run: `go test -race` of `cmd/esror` (new tests: HTTPS, plain HTTP refused, TLS 1.1 refused, untrusted certificate, renewal, broken renewal, flags), `golangci-lint` v2.16.0 0 issues, `tools/tests` 8 tests, statement coverage 94.2 %. Not run: the chart for it (not written yet), a cluster with cert-manager, a Prometheus scrape over HTTPS.
+
 ### Changed
 - The second signing key in `docs/allowed_signers` has `namespaces="git"`: it counts only for git signatures. Not run: a tag signed with it.
 - `docs/allowed_signers` holds a second signing key, of the second maintainer, with the principal `*` (no e-mail address in the repository). Not run: a tag signed with it, and `git tag -v` for it.

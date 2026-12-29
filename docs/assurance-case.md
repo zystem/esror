@@ -43,5 +43,5 @@ Go is memory-safe and the program has no `unsafe` or cgo code. The build is `CGO
 
 ## Known gaps
 
-`/metrics` has no TLS and no authentication. The chart runs as root by default. Statement coverage is 94.3 % (measured on 2026-12-26 with
+`/metrics` has no authentication, and TLS is off unless `-metrics-tls-cert` and `-metrics-tls-key` are given (the chart does not set them yet). The chart runs as root by default. Statement coverage is 94.3 % (measured on 2026-12-26 with
 `go test -race -coverprofile`). Tags are signed from 0.2.1 on; the workflow does not check the tag's signature. See the [roadmap](roadmap.md).
