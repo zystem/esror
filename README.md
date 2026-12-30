@@ -43,10 +43,10 @@ the number of refused events. Neither Fluent Bit nor Vector writes the refused d
 
 esror runs as a DaemonSet and reads the container logs of the shippers on each node (`/var/log/pods`). The
 image and the chart are published with the release (see Releases): `ghcr.io/zystem/esror` and
-`oci://ghcr.io/zystem/charts/esror`, both public, version 0.2.1.
+`oci://ghcr.io/zystem/charts/esror`, both public, version 0.3.0.
 
 ```bash
-helm upgrade --install esror oci://ghcr.io/zystem/charts/esror --version 0.2.1 -n logging \
+helm upgrade --install esror oci://ghcr.io/zystem/charts/esror --version 0.3.0 -n logging \
   --set 'sources[0].shipper=vector' --set 'sources[0].path=/var/log/pods/logging_vector-*/vector/*.log' \
   --dry-run
 ```
