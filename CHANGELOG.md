@@ -4,6 +4,9 @@ User-visible changes. The dates are the dates of the tags.
 
 ## Unreleased
 
+### Added
+- CodeQL (Go) in `.github/workflows/codeql.yml` on every pull request, on pushes to `main` and weekly; it is the static analysis the OpenSSF Scorecard check `SAST` counts (it was 0 of 30 commits). Not run: the first result of the workflow; the pull request checks are the run. It is not a required check of `main` yet.
+
 ## 0.3.0 - 2026-12-30
 
 ### Added
